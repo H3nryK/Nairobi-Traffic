@@ -30,7 +30,9 @@ button { font: inherit; color: var(--ink); background: var(--surface); border: 1
 #time { flex: 1 1 220px; accent-color: var(--flowing); }
 #clock { min-width: 84px; font-variant-numeric: tabular-nums; }
 .key { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 14px; }
+.key[hidden] { display: none; }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
+.box { width: 10px; height: 10px; background: var(--ink); }
 .dash { width: 22px; border-top: 3px dashed var(--ink); }
 #maps { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 figure { margin: 0; display: flex; flex-direction: column; background: var(--surface);
@@ -58,6 +60,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; 
   <span class="key"><i class="dot" style="background:var(--flowing)"></i>Flowing (60%+ of full speed)</span>
   <span class="key"><i class="dot" style="background:var(--slow)"></i>Slow (30–60%)</span>
   <span class="key"><i class="dot" style="background:var(--jammed)"></i>Jammed (under 30%)</span>
+  <span class="key" id="matatuKey"><i class="box"></i>Matatu</span>
   <span class="key"><i class="dash"></i><span id="shutKey"></span></span>
   <span class="key">Scroll to zoom, drag to move, point at a road for its name</span>
 </div>
@@ -83,11 +86,13 @@ const frames = Math.max(...days.map(d => d.sizes.length));
 
 // ---- Words on the page ----
 $("title").textContent = `What if ${D.road} closes?`;
-$("summary").textContent =
-  `Average trip: ${days[0].average.toFixed(1)} min on a normal day, ${days[1].average.toFixed(1)} min with it closed. ` +
-  `${D.rerouted.toLocaleString()} of ${D.cars.toLocaleString()} cars had to find another way` +
-  (D.noRoute > 0 ? `, and ${D.noRoute} had none.` : ".") +
-  ` ${D.smart}% of drivers avoid jams.`;
+const change = key => `${days[0][key].toFixed(1)} min on a normal day, ${days[1][key].toFixed(1)} min with it closed. `;
+$("summary").textContent = `Average car trip: ${change("average")}` +
+  (D.matatus ? `Average matatu trip: ${change("matatu")}` : "") +
+  (D.missed ? `Matatus miss ${Math.round(D.missed * 100)}% of their stops. ` : "") +
+  `${D.rerouted.toLocaleString()} of ${(D.cars + D.matatus).toLocaleString()} vehicles had to find another way` +
+  (D.noRoute > 0 ? `, and ${D.noRoute} had none.` : ".") + ` ${D.smart}% of car drivers avoid jams.`;
+$("matatuKey").hidden = !D.matatus;
 $("near").textContent = `Zoom to ${D.road}`;
 $("shutKey").textContent = `${D.road} when closed (solid when open)`;
 $("time").max = frames - 1;
@@ -158,9 +163,9 @@ function draw() {
     }
     stroke(c, D.shut, colours.ink, 1.6 * thickness(view), d.closed ? [4 * dpr, 3 * dpr] : []);
     const from = d.begins[Math.min(frame, d.sizes.length)], to = d.begins[Math.min(frame + 1, d.sizes.length)];
-    const seen = [0, 0, 0];
-    ["flowing", "slow", "jammed"].forEach((name, s) => {          // jams go on top
-      const size = (1.5 + 0.3 * s) * Math.min(3, Math.sqrt(view.zoom)) * dpr;
+    const seen = [0, 0, 0, 0];
+    ["flowing", "slow", "jammed", "ink"].forEach((name, s) => {   // jams go on top, then matatus
+      const size = [1.5, 1.8, 2.1, 3.2][s] * Math.min(3, Math.sqrt(view.zoom)) * dpr;
       g.fillStyle = colours[name];
       for (let i = from; i < to; i++) {
         if (d.state[i] !== s) continue;
@@ -169,7 +174,8 @@ function draw() {
       }
     });
     const n = x => x.toLocaleString();
-    d.note.textContent = `${n(to - from)} cars driving · ${n(seen[0])} flowing · ${n(seen[1])} slow · ${n(seen[2])} jammed`;
+    d.note.textContent = `${n(to - from - seen[3])} cars driving · ${n(seen[0])} flowing · ${n(seen[1])} slow · ${n(seen[2])} jammed` +
+      (D.matatus ? ` · ${n(seen[3])} matatus` : "");
   }
   const minutes = Math.floor(frame * D.every / 60);
   $("clock").textContent = `Minute ${minutes}`;
