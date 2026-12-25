@@ -1,10 +1,12 @@
 import type { Ref } from "react";
-import type { Answer, Comparison, Day } from "./api";
+import type { Answer, Comparison, Day, What } from "./api";
 
 const minutes = (day: Day) => (day.minutes === null ? "–" : day.minutes.toFixed(1));
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement> }) {
+type Props = { answer: Answer; what: What; ref: Ref<HTMLElement> };
+
+export function Results({ answer, what, ref }: Props) {
   const { matatu, wait, used } = answer;
   return (
     <section aria-label="Results" ref={ref}>
@@ -25,7 +27,7 @@ export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement>
         </tbody>
       </table>
       <p>
-        Vehicles that drove on this road: {used.normal.toLocaleString("en")} → {used.changed.toLocaleString("en")}.
+        Vehicles that {what === "lights" ? "came past these lights" : "drove on this road"}: {used.normal.toLocaleString("en")} → {used.changed.toLocaleString("en")}.
       </p>
       {matatu && wait && (
         <p>

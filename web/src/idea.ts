@@ -13,6 +13,7 @@ export function toQuestion({ what, road, lanes, start, end, cars, people, smart,
   const trips = { cars, people, smart, seed };
   if (what === "close") return { what, road, lanes: 1, start: null, end: null, ...trips };
   if (what === "widen") return { what, road, lanes, start: null, end: null, ...trips };
+  if (what === "lights") return { what, road: "", lanes: 1, start: null, end: null, ...trips };
   if (!start || !end || (start.lon === end.lon && start.lat === end.lat)) return null;
   return { what, road: "", lanes, start: [start.lon, start.lat], end: [end.lon, end.lat], ...trips };
 }

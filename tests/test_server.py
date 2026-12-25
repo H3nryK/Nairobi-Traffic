@@ -48,6 +48,12 @@ def test_building_a_road(page):
     assert page.get("/api/film", params={"id": answer["id"], "day": "changed"}).status_code == 200
 
 
+def test_fixing_the_lights(page):
+    answer = page.post("/api/answer", json={**ASK, "what": "lights", "road": ""}).json()
+    assert answer["title"] == "2 broken lights fixed"
+    assert page.get("/api/film", params={"id": answer["id"], "day": "changed"}).status_code == 200
+
+
 def test_only_a_few_answers_are_kept(page):
     first = page.post("/api/answer", json=ASK).json()["id"]
     for column in range(4):

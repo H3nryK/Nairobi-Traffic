@@ -22,7 +22,7 @@ class Question:
     people: int = 10_000   # matatu passengers; 0 = no matatus either
     smart: int = 50        # % of car drivers who avoid jams
     seed: int = 1          # another number = other random trips
-    what: str = "close"    # "close" or "widen" the road, or "build" a new one
+    what: str = "close"    # "close" or "widen" the road, "build" a new one, or fix all broken "lights"
     lanes: int = 1         # in each direction: the extra ones to widen, or those of the new road
     start: tuple = None    # where a new road begins and ends, as (longitude, latitude)
     end: tuple = None

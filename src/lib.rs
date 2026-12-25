@@ -104,7 +104,7 @@ impl City {
             return wrong("matatus must stop (stage_time above 0) for people to get on");
         }
         let junctions = junctions.as_deref();
-        if junctions.is_some_and(|j| j.cycle.len() != self.u.len()) {
+        if junctions.is_some_and(|j| j.light.len() != self.u.len()) {
             return wrong("junctions needs one entry per road");
         }
         let orders = Orders { trips, depart: &depart, seconds, smart: &smart, stage_time, riders, film_every, junctions };
@@ -145,19 +145,27 @@ impl Riders {
 impl Junctions {
     /// One entry per road, about its end:
     ///
-    /// - `cycle`: seconds from one green light to the next, 0 without a light
-    /// - `green`: (from, until), in seconds of the cycle
+    /// - `light`: (which light, which of its turns), or None without a light
     /// - `first`: the roads on a roundabout whose cars go first
+    ///
+    /// And one entry per light:
+    ///
+    /// - `turns`: how many seconds each of its turns lasts
+    /// - `adjusts`: does it end a turn early when nobody comes through any more?
     #[new]
-    fn new(cycle: Vec<usize>, green: Vec<(usize, usize)>, first: Vec<Vec<usize>>) -> PyResult<Self> {
-        let roads = cycle.len();
-        if green.len() != roads || first.len() != roads || first.iter().flatten().any(|&e| e >= roads) {
-            return wrong("every road needs a cycle, a green time and the roads that go first");
+    fn new(light: Vec<Option<(usize, usize)>>, turns: Vec<Vec<usize>>, adjusts: Vec<bool>, first: Vec<Vec<usize>>)
+           -> PyResult<Self> {
+        let roads = light.len();
+        if first.len() != roads || first.iter().flatten().any(|&e| e >= roads) {
+            return wrong("every road needs a light or None, and the roads that go first");
         }
-        if cycle.iter().zip(&green).any(|(&c, &(from, until))| c > 0 && (from >= until || until > c)) {
-            return wrong("every light must be green for some time in its cycle");
+        if adjusts.len() != turns.len() || turns.iter().any(|t| t.is_empty() || t.contains(&0)) {
+            return wrong("every light needs turns of at least a second, and whether it adjusts");
         }
-        Ok(Junctions { cycle, green, first })
+        if light.iter().flatten().any(|&(l, turn)| l >= turns.len() || turn >= turns[l].len()) {
+            return wrong("a road waits for a light or a turn that does not exist");
+        }
+        Ok(Junctions { light, turns, adjusts, first })
     }
 }
 

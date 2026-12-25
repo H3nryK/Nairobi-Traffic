@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
-import { type Answer, type DayName, type Film, getAnswer, getJunctionAt, getLights, getRoadAt, getRoadLines, getRoadNames, type Light, type Line } from "./api";
+import { type Answer, type DayName, type Film, getAnswer, getJunctionAt, getLights, getRoadAt, getRoadLines, getRoadNames, type Light, type Line, type Point } from "./api";
 import { Asked, type Past } from "./Asked";
 import { Drawer } from "./Drawer";
 import { Form } from "./Form";
@@ -18,6 +18,7 @@ export function App() {
   const [idea, setIdea] = useState(FIRST_IDEA); // what is in the form
   const [roadNames, setRoadNames] = useState<string[]>([]);
   const [lights, setLights] = useState<Light[]>([]);
+  const fixed = useMemo(() => lights.map((light): Light => ({ ...light, state: "works" })), [lights]);
   const [roadLines, setRoadLines] = useState<Line[]>([]); // the shape of idea.road
   const [shown, setShown] = useState<Shown | null>(null); // the answer on the maps
   const [past, setPast] = useState<Past[]>([]); // every answer so far
@@ -58,6 +59,7 @@ export function App() {
   /** The map was tapped: that chooses a road, or an end of a new one. */
   async function pick(lon: number, lat: number, within: number) {
     if (idea.what === "build") return place(lon, lat, within, placeEnd);
+    if (idea.what === "lights") return; // there is nothing to choose
     try {
       const road = await getRoadAt(lon, lat, within);
       if (road) change({ ...idea, road });
@@ -95,9 +97,11 @@ export function App() {
   }
 
   const building = idea.what === "build";
-  const chosen = building ? newRoad(idea) : roadLines;
-  function zoomToRoad() {
-    const points = chosen.flat();
+  const fixing = idea.what === "lights";
+  const broken = lights.filter((light) => light.state !== "works");
+  const chosen = building ? newRoad(idea) : fixing ? NOTHING : roadLines;
+  const points: Point[] = fixing ? broken.map(({ lon, lat }) => [lon, lat]) : chosen.flat();
+  function zoomThere() {
     const [lons, lats] = [points.map((p) => p[0]), points.map((p) => p[1])];
     map.current?.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 50, maxZoom: 15 });
   }
@@ -119,23 +123,23 @@ export function App() {
   if (problem) headline = problem;
   else if (running) headline = "Working it out, second by second…";
   else if (upToDate) headline = <Outcome answer={shown.answer} />;
-  else if (open) headline = <b>What if Nairobi changed a road?</b>;
+  else if (open) headline = <b>What if Nairobi changed something?</b>;
 
   const pictures = shown ? Math.max(shown.films.normal.counts.length, shown.films.changed.counts.length) : 0;
   const what = shown?.idea.what ?? idea.what; // what the lines on the maps mean
   const shared = {
-    view, picture, lights, onView: setView, onPick: pick,
+    view, picture, onView: setView, onPick: pick,
     start: building ? idea.start : null,
     end: building ? idea.end : null,
     onDrag: (end: "start" | "end", lon: number, lat: number, within: number) =>
       place(lon, lat, within, (now, spot) => ({ ...now, [end]: spot })),
     chosen: upToDate ? NOTHING : chosen, // no need to mark a road that is already drawn
-    road: shown?.answer.lines ?? NOTHING,
+    road: what === "lights" ? NOTHING : (shown?.answer.lines ?? NOTHING), // fixed lights show it themselves
   };
   return (
     <div className="page" data-drawer={open ? "open" : "closed"}>
       <Drawer open={open} onOpen={setOpen} sheet={sheet} headline={headline} action={(running || (ready && !upToDate)) && runButton}>
-        <Form idea={idea} roadNames={roadNames} running={!!running} onChange={change} />
+        <Form idea={idea} roadNames={roadNames} broken={broken.length} running={!!running} onChange={change} />
         {runButton}
         {!upToDate && (
           <p className="hint" role="status">
@@ -145,15 +149,16 @@ export function App() {
           </p>
         )}
         {problem && <p role="alert">{problem}</p>}
-        {shown && <Results answer={shown.answer} ref={results} />}
+        {shown && <Results answer={shown.answer} what={what} ref={results} />}
         {shown && <Asked past={past} shown={shown} running={!!running} onAsk={run} />}
       </Drawer>
       <main>
         <div className="maps">
-          <TrafficMap title="Normal day" look={what === "build" ? "dashed" : "solid"} film={shown?.films.normal ?? null} ref={map} {...shared} />
+          <TrafficMap title="Normal day" lights={lights} look={what === "build" ? "dashed" : "solid"} film={shown?.films.normal ?? null} ref={map} {...shared} />
           <TrafficMap
             title={!shown ? "After the change" : what === "build" ? "With the new road" : shown.answer.title}
-            look={({ close: "dashed", widen: "wide", build: "solid" } as const)[what]}
+            lights={what === "lights" ? fixed : lights}
+            look={({ close: "dashed", widen: "wide", build: "solid", lights: "solid" } as const)[what]}
             film={shown?.films.changed ?? null}
             {...shared}
           />
@@ -167,14 +172,14 @@ export function App() {
             <span><i className="matatu" />Matatu</span>
             <span><LightIcon state="works" />Traffic light</span>
             <span><LightIcon state="police" />Broken light<small>police direct the cars</small></span>
-            {what === "widen" ? (
-              <span><i className="wide" />Wider road</span>
-            ) : (
-              <span><i className="dash" />{what === "close" ? "Closed road" : "Not built yet"}</span>
-            )}
+            {what === "widen" && <span><i className="wide" />Wider road</span>}
+            {what === "close" && <span><i className="dash" />Closed road</span>}
+            {what === "build" && <span><i className="dash" />Not built yet</span>}
           </div>
           <div className="zoom">
-            <button type="button" onClick={zoomToRoad} disabled={chosen.length === 0}>Zoom to {building ? "the new road" : idea.road}</button>
+            <button type="button" onClick={zoomThere} disabled={points.length === 0}>
+              Zoom to {building ? "the new road" : fixing ? "the broken lights" : idea.road}
+            </button>
             <button type="button" onClick={() => map.current?.flyTo({ center: [NAIROBI.longitude, NAIROBI.latitude], zoom: NAIROBI.zoom })}>Whole city</button>
           </div>
         </div>
@@ -187,6 +192,7 @@ export function App() {
 function Asking({ idea: { what, road, lanes, start, end } }: { idea: Idea }) {
   if (what === "close") return <>Close <b>{road}</b>?</>;
   if (what === "widen") return <>Add {lanes} {lanes > 1 ? "lanes" : "lane"} to <b>{road}</b>?</>;
+  if (what === "lights") return <>Fix all <b>broken traffic lights</b>?</>;
   if (!start) return "Tap the map where the new road starts";
   if (!end) return "Now tap where it ends";
   return <>Build <b>{kilometres(start, end).toFixed(1)} km</b> of road, {start.place} to {end.place}?</>;

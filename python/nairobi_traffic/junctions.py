@@ -56,10 +56,10 @@ LIGHTS = [
     Light("Langata Road, near Wilson Airport", -1.32309, 36.80177, OFF, "map, county"),
 ]
 
-# Seconds until everyone has had a turn. A light changes quickly; officers let one side go for minutes.
-# Nobody has measured the police, so their number is a guess too.
-ROUND = {WORKS: 90, POLICE: 240}
-SWITCH = 5         # seconds between two turns when nobody goes
+# Seconds of green that the roads share before everyone has had a turn. Lights that work watch the traffic
+# (KURA's have vehicle detectors), so for them this is the most: a turn ends early when nobody comes through.
+# Officers let one side go for minutes. Nobody has measured that, so their number is a guess too.
+GREEN = {WORKS: 80, POLICE: 230}
 SAME_JUNCTION_KM = 0.04   # points this close to the light belong to its junction...
 SAME_RING_KM = 0.1        # ...and so does a roundabout, which can be wide
 APPROACH = 60      # metres before the junction where we look which way a road comes in
@@ -68,22 +68,26 @@ APPROACH = 60      # metres before the junction where we look which way a road c
 def rules(roads):
     """What Rust needs to know about the end of every road."""
     n = len(roads.u)
-    cycle, green, first = [0] * n, [(0, 0)] * n, [[] for _ in range(n)]
+    which, turns, adjusts, first = [None] * n, [], [], [[] for _ in range(n)]
     directed = np.zeros(roads.nodes, bool)   # junctions where a light or an officer decides
     for light in roads.lights:
         if light.state != OFF:
             inside = whole_junction(roads, light)
             directed |= inside
-            for arms, turn in take_turns(roads, light, inside):
+            sides = take_turns(roads, light, inside)
+            for turn, (arms, _) in enumerate(sides):
                 for e in arms:
-                    cycle[e], green[e] = ROUND[light.state], turn
+                    which[e] = len(turns), turn
+            if sides:
+                turns.append([seconds for _, seconds in sides])
+                adjusts.append(light.state == WORKS)
     # Everywhere else, cars on a roundabout go before the cars that want to get on
     going_round = {}
     for e in np.flatnonzero(roads.roundabout & ~directed[roads.v]):
         going_round.setdefault(int(roads.v[e]), []).append(int(e))
     for e in np.flatnonzero(~roads.roundabout & np.isin(roads.v, list(going_round))):
         first[e] = going_round[int(roads.v[e])]
-    return Junctions(cycle, green, first)
+    return Junctions(which, turns, adjusts, first)
 
 
 def whole_junction(roads, light):
@@ -104,7 +108,7 @@ def whole_junction(roads, light):
 
 
 def take_turns(roads, light, inside):
-    """The roads that go together, and when it is their turn: first the biggest road from both sides,
+    """The roads that go together, and for how many seconds: first the biggest road from both sides,
     then the roads that cross it. The more lanes, the longer the turn."""
     arms = np.flatnonzero(inside[roads.v] & ~inside[roads.u])
     before = roads.point_on(arms, 1 - np.minimum(APPROACH / roads.length[arms], 1))
@@ -120,6 +124,6 @@ def take_turns(roads, light, inside):
     if main.all():
         return []   # nothing crosses here
     a, b = int(lanes[main].max()), int(lanes[~main].max())
-    going = ROUND[light.state] - 2 * SWITCH
-    until = round(going * min(max(a / (a + b), 1 / 3), 2 / 3))
-    return [(arms[main], (0, until)), (arms[~main], (until + SWITCH, going + SWITCH))]
+    green = GREEN[light.state]
+    longest = round(green * min(max(a / (a + b), 1 / 3), 2 / 3))
+    return [(arms[main], longest), (arms[~main], green - longest)]

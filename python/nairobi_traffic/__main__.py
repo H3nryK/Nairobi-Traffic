@@ -3,6 +3,7 @@
     nairobi close "Jogoo Road"
     nairobi widen "Jogoo Road" --lanes 2
     nairobi build Umoja Town
+    nairobi lights
     nairobi serve
 """
 import argparse
@@ -19,6 +20,10 @@ def close(args):
 
 def widen(args):
     ask(args, road=args.road, lanes=args.lanes, what="widen")
+
+
+def lights(args):
+    ask(args, road="", what="lights")
 
 
 def build(args):
@@ -54,7 +59,8 @@ def ask(args, roads=None, **what):
     gain = answer["gain"]
     print(f"\n{abs(gain):,} {'more' if gain > 0 else 'fewer'} people arrive within an hour." if gain else
           "\nNo clear effect: the differences are so small that they can be chance. Try --seed 2, --seed 3...")
-    print(f"Vehicles that drove on this road: {answer['used']['normal']:,} -> {answer['used']['changed']:,}")
+    where = "came past these lights" if question.what == "lights" else "drove on this road"
+    print(f"Vehicles that {where}: {answer['used']['normal']:,} -> {answer['used']['changed']:,}")
     if answer["matatu"]:
         wait = answer["wait"]
         print(f"Wait for a matatu: {minutes(wait['normal'])} -> {minutes(wait['changed'])} minutes ({answer['matatu']['count']} matatus)")
@@ -107,6 +113,8 @@ def main():
     new.add_argument("start", help="Town, an estate such as Umoja, or longitude,latitude")
     new.add_argument("end", help="the same")
     new.add_argument("--lanes", type=int, choices=range(1, 5), default=2, help="lanes in each direction")
+
+    question("lights", lights, "what if every broken traffic light worked?")
 
     web = commands.add_parser("serve", help="open the live map in your browser")
     web.add_argument("--port", type=int, default=8000)

@@ -100,6 +100,18 @@ def test_new_road(town, answer):
     assert len(line) == 2 and line[0] == line[1][::-1]
 
 
+def test_fixing_the_lights(town, answer):
+    fixed = Answer(Question("", cars=800, people=400, what="lights"), town, earlier=answer)
+    assert fixed.change.title == "2 broken lights fixed"   # one with police, one without
+    assert [light.state for light in town.lights] == ["works", "police", "off"]   # the real map stays as it is
+    assert {light.state for light in fixed.change.roads.lights} == {"works"}
+    assert fixed.change.where.sum() == 8   # two crossings of four roads
+    result = fixed.summary()
+    assert result["used"]["normal"] > 0 and result["everyone"]["changed"]["never"] == 0
+    with pytest.raises(ValueError, match="work already"):
+        make_change(fixed.change.roads, fixed.question)
+
+
 def test_questions_that_make_no_sense(town):
     here = (36.822, -1.286)
     for question in (Question("Broadway"), Question("Street 8", what="paint"), Question("", what="build"),

@@ -23,7 +23,7 @@ KEEP = 4   # finished answers to remember; each holds about 20 MB of film
 
 class Ask(BaseModel):
     """What the page may ask, with limits a normal computer can handle."""
-    what: Literal["close", "widen", "build"] = "close"
+    what: Literal["close", "widen", "build", "lights"] = "close"
     road: str = Field("", max_length=200)
     lanes: int = Field(1, ge=1, le=4)
     start: tuple[float, float] | None = None

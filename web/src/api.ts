@@ -1,6 +1,6 @@
 // Everything the page asks Python (see python/nairobi_traffic/server.py)
 
-export type What = "close" | "widen" | "build";
+export type What = "close" | "widen" | "build" | "lights";
 export type Point = [longitude: number, latitude: number];
 export type Line = Point[];
 export type DayName = "normal" | "changed";
@@ -25,7 +25,7 @@ export type Answer = {
   id: string;
   every: number; // seconds between two pictures
   title: string; // what changed, such as "Jogoo Road closed"
-  lines: Line[]; // the road it is about
+  lines: Line[]; // the road it is about; for lights, the roads that lead to them
   everyone: Comparison;
   car: Comparison;
   passenger: Comparison | null; // null without matatus
@@ -33,7 +33,7 @@ export type Answer = {
   matatu: Comparison | null;
   gain: number; // how many more people arrive within an hour; below zero = fewer; 0 = can be chance
   chance: { car: number; passenger: number }; // smaller changes in `on_time` mean nothing
-  used: { normal: number; changed: number }; // vehicles that drove on the road
+  used: { normal: number; changed: number }; // vehicles that drove on those roads
   stops_missed: number;
   films: Record<DayName, Counts[]>;
 };

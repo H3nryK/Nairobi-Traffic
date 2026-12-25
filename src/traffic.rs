@@ -217,6 +217,7 @@ impl City {
         let (mut blocked, mut moving) = (Vec::new(), Vec::new());
 
         for now in 0..seconds {
+            gates.tick(now);
             home.extend(&leaving[now]);
             home.retain(|&c| { // true = still waiting at home
                 let Some(r) = &routes[c] else { return false };

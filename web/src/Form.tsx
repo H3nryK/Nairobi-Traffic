@@ -2,16 +2,18 @@ import type { Spot, What } from "./api";
 import { type Idea, kilometres } from "./idea";
 import { RoadField } from "./RoadField";
 
-const CHOICES: [What, string][] = [["close", "Close a road"], ["widen", "Add lanes"], ["build", "New road"]];
+const CHOICES: [What, string][] = [["close", "Close a road"], ["widen", "Add lanes"], ["build", "New road"], ["lights", "Fix the lights"]];
 
 type Props = {
   idea: Idea;
   roadNames: string[];
+  /** How many traffic lights do not work */
+  broken: number;
   running: boolean;
   onChange: (idea: Idea) => void;
 };
 
-export function Form({ idea, roadNames, running, onChange }: Props) {
+export function Form({ idea, roadNames, broken, running, onChange }: Props) {
   const { what, start, end } = idea;
   const set = (part: Partial<Idea>) => onChange({ ...idea, ...part });
   return (
@@ -36,10 +38,15 @@ export function Form({ idea, roadNames, running, onChange }: Props) {
             </div>
           )}
         </div>
+      ) : what === "lights" ? (
+        <p>
+          {broken} of the traffic lights are broken. What if they worked, and changed as soon as nobody comes through any
+          more, instead of police who let one side go for minutes?
+        </p>
       ) : (
         <RoadField label={what === "close" ? "Road to close" : "Road to widen"} road={idea.road} roadNames={roadNames} onRoad={(road) => set({ road })} />
       )}
-      {what !== "close" && (
+      {(what === "widen" || what === "build") && (
         <Slider
           label={what === "widen" ? "Extra lanes in each direction" : "Lanes in each direction"}
           value={idea.lanes} min={1} max={4} step={1} onChange={(lanes) => set({ lanes })}

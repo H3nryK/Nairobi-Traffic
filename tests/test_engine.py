@@ -138,17 +138,58 @@ def test_more_lanes_means_less_slowing_down():
     assert 20 < fast < slow
 
 
-def rules(roads, lights={}, first={}):
-    """The rules for a city: `lights` is {road: (cycle, green from, green until)}, `first` is {road: roads that go first}."""
-    return Junctions([lights.get(e, (0, 0, 0))[0] for e in range(roads)],
-                     [lights.get(e, (0, 0, 0))[1:] for e in range(roads)], [first.get(e, []) for e in range(roads)])
+def rules(roads, light={}, turns=(), adjusts=False, first={}):
+    """The rules for a city. `light` is {road: (which light, which of its turns)}, `turns` has the seconds of
+    every turn of every light, and `first` is {road: the roads whose cars go first}."""
+    return Junctions([light.get(e) for e in range(roads)], [list(t) for t in turns], [adjusts] * len(turns),
+                     [first.get(e, []) for e in range(roads)])
 
 
-def test_red_light_means_waiting_for_green():
-    # The car reaches the light, at the end of the first road, after 10 seconds. From there it needs 20 more
+def test_red_light_means_waiting_for_your_turn():
+    # The car reaches the light, at the end of the first road, after 10 seconds. From there it needs 20 more.
+    # Between two turns nobody goes for 5 seconds.
     plan = LINE.plan([0], [3])
-    for green, seconds in (((60, 0, 20), 10 + 20), ((60, 25, 45), 25 + 20), ((60, 5, 9), 65 + 20)):
-        assert LINE.drive(plan, [0], 999, junctions=rules(6, {0: green})).trip_times == [seconds]
+    for turn, turns, seconds in ((0, (20, 35), 10 + 20), (1, (20, 35), 25 + 20), (0, (5, 50), 5 + 5 + 50 + 5 + 20)):
+        assert LINE.drive(plan, [0], 999, junctions=rules(6, {0: (0, turn)}, [turns])).trip_times == [seconds]
+
+
+def test_smart_light_does_not_wait_for_an_empty_road():
+    # Its first turn may last 60 seconds, but nobody comes. The car stands at the light from second 9
+    drive = lambda adjusts: LINE.drive(LINE.plan([0], [3]), [0], 999, junctions=rules(6, {0: (0, 1)}, [(60, 60)], adjusts))
+    assert drive(False).trip_times == [65 + 20]
+    assert drive(True).trip_times == [10 + 5 + 20]
+
+
+# Two roads that cross at 2: a busy one, 0 -> 2 -> 3, and a side street, 1 -> 2 -> 4
+CROSS = City(5, [0, 1, 2, 2, 3, 4], [2, 2, 3, 4, 0, 1], [1000.0] * 6, [10.0] * 6, [3.0] * 6)
+
+
+def crossing(every, longest):
+    """The second when the side street gets its turn, if a car comes on the busy road once `every` so many
+    seconds and its turn lasts at most `longest`. The car in the side street gets to the light at second 159."""
+    busy = list(range(0, 600, every))
+    plan = CROSS.plan([0] * len(busy) + [1], [3] * len(busy) + [4])
+    day = CROSS.drive(plan, busy + [60], 9999, film_every=1, junctions=rules(6, {0: (0, 0), 1: (0, 1)}, [(longest, 20)], True))
+    sizes, road, _, _, car = film(day)
+    picture = np.repeat(np.arange(len(sizes)), sizes)
+    return int(picture[(car == len(busy)) & (road == 3)].min())
+
+
+def test_smart_light_stays_green_while_cars_keep_coming():
+    assert crossing(every=20, longest=300) <= 159 + 4 + 5 + 1   # soon there is a gap of 4 seconds, then the junction clears
+    assert crossing(every=2, longest=300) == 300 + 5            # no gap, but the turn ends some time
+    assert crossing(every=2, longest=200) == 200 + 5
+
+
+def test_smart_light_moves_on_when_the_road_ahead_is_full():
+    # 0 -> 2 -> 3 is stuck behind a road that fits one car and takes 700 seconds
+    city = City(5, [0, 1, 2, 2, 3, 4], [2, 2, 3, 4, 0, 1], [500.0, 500.0, 7.0, 500.0, 500.0, 500.0],
+                [10.0, 10.0, 0.01, 10.0, 10.0, 10.0], [1.0] * 6)
+    plan = city.plan([0] * 5 + [1], [3] * 5 + [4])
+    times = [city.drive(plan, [0] * 5 + [20], 9999, junctions=rules(6, {0: (0, 0), 1: (0, 1)}, [(600, 20)], adjusts)).trip_times[-1]
+             for adjusts in (True, False)]
+    assert times[0] <= 100 + 4 + 5 + 1
+    assert times[1] > 500
 
 
 def test_no_lights_and_no_roundabouts_changes_nothing():
@@ -163,7 +204,7 @@ def test_at_a_green_light_every_lane_lets_a_car_go_every_two_seconds():
         city = City(3, [0, 1, 2], [1, 2, 0], [700.0] * 3, [10.0] * 3, [float(lanes)] * 3)
         cars = 10   # they all wait for the green light at second 200
         day = city.drive(city.plan([0] * cars, [2] * cars), [0] * cars, 999, film_every=1,
-                         junctions=rules(3, {0: (400, 200, 400)}))
+                         junctions=rules(3, {0: (0, 1)}, [(195, 200)]))
         sizes, road, *_ = film(day)
         picture = np.repeat(np.arange(len(sizes)), sizes)
         across = [int((road[picture == t] == 1).sum()) for t in (199, 200, 200 + 4 * seconds, 200 + 9 * seconds)]
@@ -194,13 +235,16 @@ def test_nobody_waits_at_an_empty_roundabout():
 
 def test_lights_that_are_never_green_together_cannot_hold_a_ring_forever():
     city = roads((0, 1, 7, 1), (1, 2, 7, 1), (2, 0, 7, 1))
-    lights = rules(3, {0: (90, 0, 30), 1: (90, 30, 60), 2: (90, 60, 90)})
-    assert min(city.drive(city.plan([0, 1, 2], [2, 0, 1]), [0, 0, 0], 3600, junctions=lights).trip_times) > 0
+    for adjusts in (False, True):
+        lights = rules(3, {0: (0, 0), 1: (0, 1), 2: (0, 2)}, [(30, 30, 30)], adjusts)
+        assert min(city.drive(city.plan([0, 1, 2], [2, 0, 1]), [0, 0, 0], 3600, junctions=lights).trip_times) > 0
 
 
 def test_wrong_input_is_refused():
     with pytest.raises(ValueError):
-        Junctions([90], [(40, 30)], [[]])
+        Junctions([(0, 2)], [[30, 30]], [True], [[]])   # there is no third turn
+    with pytest.raises(ValueError):
+        Junctions([None], [[30, 0]], [True], [[]])      # a turn of no time at all
     with pytest.raises(ValueError):
         LINE.drive(LINE.plan([0], [3]), [0], 999, junctions=rules(5))
     with pytest.raises(ValueError):

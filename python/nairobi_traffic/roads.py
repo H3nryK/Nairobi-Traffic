@@ -2,6 +2,7 @@
 import ast
 import json
 from collections import defaultdict
+from dataclasses import replace
 from functools import cached_property
 
 import numpy as np
@@ -45,6 +46,10 @@ class RoadMap:
     def with_lanes(self, chosen, extra):
         """This map with `extra` more lanes on the chosen roads, in each direction."""
         return self._with(lanes=self.lanes + extra * chosen)
+
+    def with_lights_fixed(self):
+        """This map with every traffic light working."""
+        return self._with(lights=[replace(light, state=junctions.WORKS) for light in self.lights])
 
     def with_road(self, a, b, lanes):
         """This map with a new straight main road between junctions `a` and `b`, in both directions.
