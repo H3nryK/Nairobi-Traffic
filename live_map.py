@@ -26,13 +26,22 @@ if not shut.any():
 # 1. Same experiment as run.py, but filmed
 rng = np.random.default_rng(seed)
 nodes = int(m["nodes"])
-km = np.hypot((m["x"] - 36.822) * 111.3, (m["y"] + 1.286) * 110.6)
-town = np.flatnonzero(km < 2)                      # junctions within 2 km of the centre
-start = rng.integers(0, nodes, cars).tolist()
+def near(lon, lat, radius):                        # junctions within `radius` km of a place
+    km = np.hypot((m["x"] - lon) * 111.3, (m["y"] - lat) * 110.6)
+    return np.flatnonzero(km < radius)
+
+town = near(36.822, -1.286, 2)
+umoja = near(36.890, -1.284, 1.5)
+kayole = near(36.911, -1.273, 1.5)
+kasarani = near(36.918, -1.228, 1.5)
+kibera = near(36.775, -1.306, 1.5)
+homes = np.unique(np.concatenate([umoja, kayole, kasarani, kibera]))
+start = rng.integers(0, nodes, cars)
 end = rng.integers(0, nodes, cars)
-commuter = rng.random(cars) < 0.6                  # 60% of cars drive to town
+commuter = rng.random(cars) < 0.6                  # 60% drive from an estate to town
+start[commuter] = rng.choice(homes, commuter.sum())
 end[commuter] = rng.choice(town, commuter.sum())
-end = end.tolist()
+start, end = start.tolist(), end.tolist()
 depart = rng.integers(0, 3600, cars).tolist()
 avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 

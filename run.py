@@ -15,15 +15,24 @@ if not shut.any():
 rng = np.random.default_rng(seed)
 nodes = int(m["nodes"])
 
-km = np.hypot((m["x"] - 36.822) * 111.3, (m["y"] + 1.286) * 110.6)
-town = np.flatnonzero(km < 2)
-print(len(town), "junctions in town")
+def near(lon, lat, radius):                        # junctions within `radius` km of a place
+    km = np.hypot((m["x"] - lon) * 111.3, (m["y"] - lat) * 110.6)
+    return np.flatnonzero(km < radius)
 
-start = rng.integers(0, nodes, cars).tolist()
+town = near(36.822, -1.286, 2)
+umoja = near(36.890, -1.284, 1.5)
+kayole = near(36.911, -1.273, 1.5)
+kasarani = near(36.918, -1.228, 1.5)
+kibera = near(36.775, -1.306, 1.5)
+homes = np.unique(np.concatenate([umoja, kayole, kasarani, kibera]))
+print(len(homes), "junctions in estates,", len(town), "in town")
+
+start = rng.integers(0, nodes, cars)
 end = rng.integers(0, nodes, cars)
-commuter = rng.random(cars) < 0.6                  # 60% of cars drive to town
+commuter = rng.random(cars) < 0.6                  # 60% drive from an estate to town
+start[commuter] = rng.choice(homes, commuter.sum())
 end[commuter] = rng.choice(town, commuter.sum())
-end = end.tolist()
+start, end = start.tolist(), end.tolist()
 depart = rng.integers(0, 3600, cars).tolist()   # all leave within 1 hour
 avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 
