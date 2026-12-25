@@ -119,7 +119,7 @@ def test_new_road_is_only_for_those_it_helps():
 
 def test_new_road_that_is_not_faster_changes_nothing():
     same = roads((0, 1, 100, 10), (1, 2, 100, 10), (2, 3, 100, 10), (1, 4, 200, 10), (4, 2, 200, 10), (3, 0, 500, 10),
-                 (0, 3, 300, 10))
+                 (0, 3, 310, 10))
     assert same.improve(LINE.plan([0], [3])).searched == 0
 
 

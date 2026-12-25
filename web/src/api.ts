@@ -1,12 +1,19 @@
 // Everything the page asks Python (see python/nairobi_traffic/server.py)
 
-export type Question = { road: string; cars: number; people: number; smart: number; seed: number };
-export type Line = [longitude: number, latitude: number][];
-export type DayName = "normal" | "closed";
+export type What = "close" | "widen" | "build";
+export type Point = [longitude: number, latitude: number];
+export type Line = Point[];
+export type DayName = "normal" | "changed";
+
+export type Trips = { cars: number; people: number; smart: number; seed: number };
+export type Question = Trips & { what: What; road: string; lanes: number; start: Point | null; end: Point | null };
+
+/** A junction where a new road can start or end, and a road that it is on. */
+export type Spot = { lon: number; lat: number; road: string | null };
 
 /** One group of travellers on one day. `minutes` is null if nobody arrived. */
 export type Day = { minutes: number | null; on_time: number; never: number };
-export type Comparison = { count: number; normal: Day; closed: Day };
+export type Comparison = { count: number; normal: Day; changed: Day };
 
 /** Cars in one picture of the film: [flowing, slow, jammed, matatus] */
 export type Counts = [number, number, number, number];
@@ -14,26 +21,22 @@ export type Counts = [number, number, number, number];
 export type Answer = {
   id: string;
   every: number; // seconds between two pictures
-  question: Question;
+  title: string; // what changed, such as "Jogoo Road closed"
+  lines: Line[]; // the road it is about
   everyone: Comparison;
   car: Comparison;
   passenger: Comparison | null; // null without matatus
   wait: Comparison | null;
   matatu: Comparison | null;
-  rerouted: number;
-  stops_missed: number;
+  late: number; // how many more people need over an hour; below zero = fewer; 0 = can be chance
   chance: number; // smaller changes in `on_time` mean nothing
+  used: { normal: number; changed: number }; // vehicles that drove on the road
+  stops_missed: number;
   films: Record<DayName, Counts[]>;
 };
 
 /** A film ready to show: the dots of picture `i` start at dot `begins[i]`. */
 export type Film = { counts: Counts[]; begins: number[]; dots: Float32Array };
-
-/** How many more people need over an hour because of the closure. 0 if it can be chance. */
-export function madeLate({ everyone, chance }: Answer): number {
-  const change = everyone.normal.on_time - everyone.closed.on_time;
-  return change < chance ? 0 : Math.round(change * everyone.count);
-}
 
 async function ask(path: string, options?: RequestInit): Promise<Response> {
   let reply: Response;
@@ -51,10 +54,13 @@ async function ask(path: string, options?: RequestInit): Promise<Response> {
 
 export const getRoadNames = async (): Promise<string[]> => (await ask("roads")).json();
 
-export async function getRoadAt(lon: number, lat: number, within: number): Promise<string | null> {
-  const place = new URLSearchParams({ lon: `${lon}`, lat: `${lat}`, within: `${within}` });
-  return (await (await ask(`road-at?${place}`)).json()).road;
-}
+const near = (lon: number, lat: number, within: number) => new URLSearchParams({ lon: `${lon}`, lat: `${lat}`, within: `${within}` });
+
+export const getRoadAt = async (lon: number, lat: number, within: number): Promise<string | null> =>
+  (await (await ask(`road-at?${near(lon, lat, within)}`)).json()).road;
+
+export const getJunctionAt = async (lon: number, lat: number, within: number): Promise<Spot | null> =>
+  (await ask(`junction-at?${near(lon, lat, within)}`)).json();
 
 export const getRoadLines = async (name: string): Promise<Line[]> =>
   (await (await ask(`road?${new URLSearchParams({ name })}`)).json()).lines;
@@ -66,8 +72,8 @@ export async function getAnswer(question: Question): Promise<{ answer: Answer; f
     body: JSON.stringify(question),
   });
   const answer: Answer = await reply.json();
-  const [normal, closed] = await Promise.all([getFilm(answer, "normal"), getFilm(answer, "closed")]);
-  return { answer, films: { normal, closed } };
+  const [normal, changed] = await Promise.all([getFilm(answer, "normal"), getFilm(answer, "changed")]);
+  return { answer, films: { normal, changed } };
 }
 
 async function getFilm(answer: Answer, day: DayName): Promise<Film> {

@@ -51,6 +51,20 @@ main { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-heig
 .form { display: grid; gap: 14px; margin-bottom: 14px; }
 .form label { display: grid; gap: 4px; }
 .form label span { display: flex; justify-content: space-between; }
+.what { display: flex; margin: 0; padding: 3px; background: var(--page); border: 1px solid var(--line); border-radius: 8px; }
+.what legend { float: left; width: 0; height: 0; overflow: hidden; }   /* only for screen readers */
+.what label { position: relative; flex: 1; display: grid; place-items: center; min-height: var(--tap); padding: 2px 4px; font-size: 14px; text-align: center; border-radius: 5px; cursor: pointer; }
+.what input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.what label:has(:checked) { font-weight: 600; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+.what label:has(:focus-visible) { outline: 2px solid var(--flowing); }
+.ends { display: grid; gap: 8px; }
+.end { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--ink2); }
+.end[data-set="true"] { color: var(--ink); }
+.end[data-set="false"] .pin { opacity: 0.45; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink2); }
+.pin { display: grid; place-items: center; flex: none; width: 26px; height: 26px; font: 700 14px/1 system-ui, sans-serif; color: var(--surface); background: var(--ink); border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
+.maplibregl-marker .pin { cursor: grab; }
+@media (pointer: coarse) { .maplibregl-marker .pin { width: 36px; height: 36px; } }
 .road-field { position: relative; display: grid; gap: 4px; }
 .road-field input { width: 100%; min-height: var(--tap); padding: 6px 10px; font: inherit; font-size: 16px; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px; }
 .road-field ul { position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
@@ -61,7 +75,7 @@ main { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-heig
 table { width: 100%; margin-bottom: 12px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 7px 0 7px 8px; text-align: right; vertical-align: bottom; border-bottom: 1px solid var(--line); }
 th:first-child, td:first-child { padding-left: 0; text-align: left; }
-thead th { font-weight: 400; color: var(--ink2); }
+thead th, thead td { font-weight: 400; color: var(--ink2); }
 tbody th { font-weight: 400; }
 tbody td { white-space: nowrap; }
 section p { font-size: 13px; }
@@ -69,6 +83,7 @@ section p { font-size: 13px; }
   tbody td { white-space: normal; }   /* "40.5 →" above "43.2" */
 }
 .asked { margin: 0; padding: 0; list-style: none; }
+.asked b, .asked small { flex: none; }
 .asked button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: none; border-color: transparent; font-variant-numeric: tabular-nums; }
 .asked button[aria-current="true"] { background: var(--page); }
 .asked small { color: var(--ink2); }
@@ -96,6 +111,7 @@ figcaption span { color: var(--ink2); font-size: 14px; font-variant-numeric: tab
 .key .jammed { background: var(--jammed); }
 .key .matatu { background: var(--ink); }
 .key .dash { width: 22px; height: 0; border-top: 3px dashed var(--ink); border-radius: 0; }
+.key .wide { width: 22px; height: 5px; background: var(--ink); border-radius: 2px; }
 .zoom { display: flex; gap: 8px; }
 .zoom button { font-size: 14px; }
 
