@@ -9,6 +9,13 @@ const FAR: u64 = u64::MAX;
 const NO_ROAD: usize = usize::MAX;
 const LANDMARKS: usize = 8;
 
+/// A car on the move: which car, how many roads it has finished, metres along this one.
+type Car = (usize, usize, f64);
+
+/// One moment of film, one entry per moving car:
+/// its road, how far along it (0 to 1), and its share of full speed.
+type Frame = (Vec<usize>, Vec<f64>, Vec<f64>);
+
 /// Drive times in milliseconds between one junction and every landmark.
 #[derive(Clone, Copy)]
 struct Signpost {
@@ -147,6 +154,65 @@ impl City {
         roads.reverse();
         Some(Arc::new(Route { roads, millis: search.dist[t] }))
     }
+
+    /// Share of full speed on a road. Fuller road = slower, never below 10%.
+    /// A car only counts the others, so one car alone drives at full speed.
+    fn pace(&self, e: usize, count: &[f64]) -> f64 {
+        (1.0 - (count[e] - 1.0) / self.room[e]).max(0.1)
+    }
+
+    fn check(&self, trips: &Trips, depart: &[usize]) -> PyResult<()> {
+        if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
+            return Err(PyValueError::new_err("every car needs a departure time"));
+        }
+        Ok(())
+    }
+
+    /// The driving rules. `look` gets to see all the cars after every second.
+    fn simulate(&self, trips: &Trips, depart: &[usize], seconds: usize,
+                mut look: impl FnMut(usize, &[Car], &[f64])) -> Vec<f64> {
+        let mut leaving = vec![Vec::new(); seconds];
+        for (c, &d) in depart.iter().enumerate() {
+            if d < seconds { leaving[d].push(c); }
+        }
+        let last = depart.iter().copied().max().unwrap_or(0);
+        let mut times = vec![-1.0; depart.len()];
+        let mut count = vec![0.0f64; self.u.len()];
+        let mut active: Vec<Car> = Vec::new();
+
+        for now in 0..seconds {
+            for &c in &leaving[now] {
+                match &trips.routes[c] {
+                    Some(r) if r.roads.is_empty() => times[c] = 0.0,
+                    Some(r) => { count[r.roads[0]] += 1.0; active.push((c, 0, 0.0)); }
+                    None => {}
+                }
+            }
+            let mut i = 0;
+            while i < active.len() {
+                let (c, mut step, mut pos) = active[i];
+                let r = &trips.routes[c].as_ref().unwrap().roads;
+                let e = r[step];
+                pos += self.speed[e] * self.pace(e, &count);
+                while step < r.len() && pos >= self.length[r[step]] {
+                    pos -= self.length[r[step]];
+                    count[r[step]] -= 1.0;
+                    step += 1;
+                    if step < r.len() { count[r[step]] += 1.0; }
+                }
+                if step == r.len() {
+                    times[c] = (now + 1 - depart[c]) as f64;
+                    active.swap_remove(i);
+                } else {
+                    active[i] = (c, step, pos);
+                    i += 1;
+                }
+            }
+            look(now, &active, &count);
+            if active.is_empty() && now >= last { break; } // everyone is home
+        }
+        times
+    }
 }
 
 #[pymethods]
@@ -236,49 +302,31 @@ impl City {
     /// Drive every car, second by second. Gives seconds per trip; -1 means it never arrived.
     fn drive(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize)
              -> PyResult<Vec<f64>> {
-        if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
-            return Err(PyValueError::new_err("every car needs a departure time"));
+        self.check(trips, &depart)?;
+        Ok(py.detach(|| self.simulate(trips, &depart, seconds, |_, _, _| {})))
+    }
+
+    /// Same as `drive`, but also records where the cars are every `every` seconds.
+    fn film(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize,
+            every: usize) -> PyResult<(Vec<f64>, Vec<Frame>)> {
+        self.check(trips, &depart)?;
+        if every == 0 {
+            return Err(PyValueError::new_err("every must be at least 1 second"));
         }
         Ok(py.detach(|| {
-            let mut leaving = vec![Vec::new(); seconds];
-            for (c, &d) in depart.iter().enumerate() {
-                if d < seconds { leaving[d].push(c); }
-            }
-            let mut times = vec![-1.0; depart.len()];
-            let mut count = vec![0.0f64; self.u.len()];
-            let mut active: Vec<(usize, usize, f64)> = Vec::new(); // car, step, metres
-
-            for now in 0..seconds {
-                for &c in &leaving[now] {
-                    match &trips.routes[c] {
-                        Some(r) if r.roads.is_empty() => times[c] = 0.0,
-                        Some(r) => { count[r.roads[0]] += 1.0; active.push((c, 0, 0.0)); }
-                        None => {}
-                    }
+            let mut frames = Vec::new();
+            let times = self.simulate(trips, &depart, seconds, |now, active, count| {
+                if now % every != 0 { return; }
+                let mut frame: Frame = Default::default();
+                for &(c, step, pos) in active {
+                    let e = trips.routes[c].as_ref().unwrap().roads[step];
+                    frame.0.push(e);
+                    frame.1.push(pos / self.length[e]);
+                    frame.2.push(self.pace(e, count));
                 }
-                let mut i = 0;
-                while i < active.len() {
-                    let (c, mut step, mut pos) = active[i];
-                    let r = &trips.routes[c].as_ref().unwrap().roads;
-                    let e = r[step];
-                    // Fuller road = slower, never below 10% speed
-                    pos += self.speed[e] * (1.0 - (count[e] - 1.0) / self.room[e]).max(0.1);
-                    while step < r.len() && pos >= self.length[r[step]] {
-                        pos -= self.length[r[step]];
-                        count[r[step]] -= 1.0;
-                        step += 1;
-                        if step < r.len() { count[r[step]] += 1.0; }
-                    }
-                    if step == r.len() {
-                        times[c] = (now + 1 - depart[c]) as f64;
-                        active.swap_remove(i);
-                    } else {
-                        active[i] = (c, step, pos);
-                        i += 1;
-                    }
-                }
-            }
-            times
+                frames.push(frame);
+            });
+            (times, frames)
         }))
     }
 }
