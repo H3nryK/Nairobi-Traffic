@@ -6,7 +6,8 @@ export type Line = Point[];
 export type DayName = "normal" | "changed";
 
 export type Trips = { cars: number; people: number; smart: number; seed: number };
-export type Question = Trips & { what: What; road: string; lanes: number; start: Point | null; end: Point | null };
+/** `mornings`: how many to take the average of */
+export type Question = Trips & { mornings: number; what: What; road: string; lanes: number; start: Point | null; end: Point | null };
 
 /** A junction where a new road can start or end. `place` says where it is: "Juja Road" or "near Juja Road". */
 export type Spot = { lon: number; lat: number; place: string };
@@ -25,17 +26,19 @@ export type Answer = {
   id: string;
   every: number; // seconds between two pictures
   title: string; // what changed, such as "Jogoo Road closed"
+  mornings: number; // how many are done; every number below is their average
   lines: Line[]; // the road it is about; for lights, the roads that lead to them
   everyone: Comparison;
   car: Comparison;
   passenger: Comparison | null; // null without matatus
   wait: Comparison | null;
   matatu: Comparison | null;
-  gain: number; // how many more people arrive within an hour; below zero = fewer; 0 = can be chance
+  gain: number; // how many more people arrive within an hour; below zero = fewer; 0 = can be luck
+  each: number[]; // the same for every single morning
   chance: { car: number; passenger: number }; // smaller changes in `on_time` mean nothing
   used: { normal: number; changed: number }; // vehicles that drove on those roads
   stops_missed: number;
-  films: Record<DayName, Counts[]>;
+  films: Record<DayName, Counts[]>; // of the first morning
 };
 
 /** A film ready to show: the dots of picture `i` start at dot `begins[i]`. */
@@ -70,15 +73,20 @@ export const getJunctionAt = async (lon: number, lat: number, within: number): P
 export const getRoadLines = async (name: string): Promise<Line[]> =>
   (await (await ask(`road?${new URLSearchParams({ name })}`)).json()).lines;
 
-export async function getAnswer(question: Question): Promise<{ answer: Answer; films: Record<DayName, Film> }> {
+/** The average so far. `have`: how many mornings you have already. Ask again until `answer.mornings` is enough. */
+export async function getAnswer(question: Question, have: number, signal: AbortSignal): Promise<Answer> {
   const reply = await ask("answer", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(question),
+    body: JSON.stringify({ ...question, have }),
+    signal,
   });
-  const answer: Answer = await reply.json();
+  return reply.json();
+}
+
+export async function getFilms(answer: Answer): Promise<Record<DayName, Film>> {
   const [normal, changed] = await Promise.all([getFilm(answer, "normal"), getFilm(answer, "changed")]);
-  return { answer, films: { normal, changed } };
+  return { normal, changed };
 }
 
 async function getFilm(answer: Answer, day: DayName): Promise<Film> {

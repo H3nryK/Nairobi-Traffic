@@ -47,6 +47,8 @@ pub struct Gates<'a> {
     busy: Vec<usize>,
     /// Is this a piece of a roundabout that others wait for?
     watched: Vec<bool>,
+    /// Is there a rule at the end of this road? Most have none, so this saves looking for it.
+    ruled: Vec<bool>,
 }
 
 impl<'a> Gates<'a> {
@@ -55,7 +57,11 @@ impl<'a> Gates<'a> {
         for &e in rules.iter().flat_map(|r| r.first.iter().flatten()) { watched[e] = true; }
         let lights = rules.iter().flat_map(|r| &r.turns)
             .map(|turns| Light { turn: 0, begin: 0, last: 0, wanted: vec![0; turns.len()] }).collect();
-        Gates { rules, lanes, lights, ready: vec![0.0; lanes.len()], busy: vec![0; lanes.len()], watched }
+        let ruled = match rules {
+            Some(r) => r.light.iter().zip(&r.first).map(|(light, first)| light.is_some() || !first.is_empty()).collect(),
+            None => vec![false; lanes.len()],
+        };
+        Gates { rules, lanes, lights, ready: vec![0.0; lanes.len()], busy: vec![0; lanes.len()], watched, ruled }
     }
 
     /// A new second begins: is it time for the next turn anywhere?
@@ -79,7 +85,7 @@ impl<'a> Gates<'a> {
 
     /// May the next car leave road `e` now? If the light is red, the light sees it waiting.
     pub fn open(&mut self, e: usize, now: usize) -> bool {
-        let Some(rules) = self.rules else { return true };
+        let Some(rules) = self.rules.filter(|_| self.ruled[e]) else { return true };
         if !self.green(rules, e, now) {
             if let Some((light, turn)) = rules.light[e] { self.lights[light].wanted[turn] = now + 1; }
             return false;
@@ -91,7 +97,7 @@ impl<'a> Gates<'a> {
     /// and after a whole round in which nobody could go, one of them goes through red. Without that,
     /// two lights that are never green together could hold a ring forever.
     pub fn open_in_ring(&self, e: usize, now: usize) -> bool {
-        let Some(rules) = self.rules else { return true };
+        let Some(rules) = self.rules.filter(|_| self.ruled[e]) else { return true };
         let round: usize = rules.light[e].map_or(0, |(light, _)| rules.turns[light].iter().map(|t| t + CLEAR).sum());
         now as f64 >= self.ready[e] + round as f64
             || (self.green(rules, e, now) && self.ready[e] < (now + 1) as f64)
@@ -103,11 +109,9 @@ impl<'a> Gates<'a> {
 
     /// A car leaves road `e`: the one behind it needs a moment.
     pub fn left(&mut self, e: usize, now: usize) {
-        let Some(rules) = self.rules else { return };
+        let Some(rules) = self.rules.filter(|_| self.ruled[e]) else { return };
         if let Some((light, _)) = rules.light[e] { self.lights[light].last = now; }
-        if rules.light[e].is_some() || !rules.first[e].is_empty() {
-            self.ready[e] = self.ready[e].max(now as f64) + CAR_GAP / self.lanes[e];
-        }
+        self.ready[e] = self.ready[e].max(now as f64) + CAR_GAP / self.lanes[e];
     }
 
     /// A car drives on road `e`, with `metres` to go. If that is a roundabout, it can keep others out.

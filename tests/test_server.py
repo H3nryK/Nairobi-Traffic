@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from nairobi_traffic.server import make_app
+from nairobi_traffic.server import KEEP, make_app
 
 ASK = {"road": "Street 8", "cars": 500, "people": 200, "smart": 50, "seed": 1}
 
@@ -36,6 +36,18 @@ def test_answer_and_films(page):
     assert page.post("/api/answer", json=ASK).json() == answer
 
 
+def test_the_average_grows_by_a_few_mornings_at_a_time(page):
+    question = {**ASK, "seed": 7, "mornings": 4}
+    first, second, third = (page.post("/api/answer", json={**question, "have": have}).json() for have in (0, 1, 3))
+    assert [x["mornings"] for x in (first, second, third)] == [1, 3, 4]
+    assert first["id"] == third["id"] and first["films"] == third["films"]   # the film stays the first morning's
+    assert len(third["each"]) == 4
+    assert third["chance"]["car"] == first["chance"]["car"] / 2
+    assert page.post("/api/answer", json=question).json() == third   # someone who has nothing gets all at once
+    assert page.post("/api/answer", json={**question, "mornings": 1}).json() == first
+    assert page.post("/api/answer", json={**question, "road": "Avenue 3"}).json()["mornings"] == 1
+
+
 def test_building_a_road(page):
     ends = [page.get("/api/junction-at", params={"lon": lon, "lat": -1.284}).json() for lon in (36.89, 36.822)]
     assert ends[0]["place"].startswith(("Street", "Avenue"))
@@ -56,7 +68,7 @@ def test_fixing_the_lights(page):
 
 def test_only_a_few_answers_are_kept(page):
     first = page.post("/api/answer", json=ASK).json()["id"]
-    for column in range(4):
+    for column in range(KEEP):
         page.post("/api/answer", json={**ASK, "road": f"Avenue {column}"})
     assert page.get("/api/film", params={"id": first, "day": "normal"}).status_code == 404
 
@@ -66,4 +78,5 @@ def test_bad_questions_are_refused(page):
     assert page.post("/api/answer", json={**ASK, "what": "build"}).status_code == 400
     assert page.post("/api/answer", json={**ASK, "what": "paint"}).status_code == 422
     assert page.post("/api/answer", json={**ASK, "lanes": 50}).status_code == 422
+    assert page.post("/api/answer", json={**ASK, "mornings": 0}).status_code == 422
     assert page.post("/api/answer", json={**ASK, "cars": 10_000_000}).status_code == 422

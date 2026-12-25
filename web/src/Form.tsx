@@ -55,6 +55,7 @@ export function Form({ idea, roadNames, broken, running, onChange }: Props) {
       <Slider label="Cars" value={idea.cars} max={40_000} step={1000} min={1000} onChange={(cars) => set({ cars })} />
       <Slider label="Matatu passengers" value={idea.people} max={20_000} step={1000} onChange={(people) => set({ people })} />
       <Slider label="Car drivers who avoid jams" value={idea.smart} max={100} step={10} unit="%" onChange={(smart) => set({ smart })} />
+      <Slider label="Mornings to average" value={idea.mornings} min={1} max={10} step={1} onChange={(mornings) => set({ mornings })} />
       <button type="button" disabled={running} onClick={() => set({ seed: idea.seed + 1 })}>
         Shuffle the trips (now #{idea.seed})
       </button>

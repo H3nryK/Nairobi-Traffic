@@ -1,16 +1,16 @@
 import type { Line, Question, Spot, Trips, What } from "./api";
 
 /** What the form holds: the question, but possibly not finished yet. */
-export type Idea = Trips & { what: What; road: string; lanes: number; start: Spot | null; end: Spot | null };
+export type Idea = Trips & { mornings: number; what: What; road: string; lanes: number; start: Spot | null; end: Spot | null };
 
 export const FIRST_IDEA: Idea = {
   what: "close", road: "Jogoo Road", lanes: 1, start: null, end: null,
-  cars: 20_000, people: 10_000, smart: 50, seed: 1,
+  cars: 20_000, people: 10_000, smart: 50, seed: 1, mornings: 5,
 };
 
 /** The question for the simulator, without the parts that do not matter for it. Null if the idea is not finished. */
-export function toQuestion({ what, road, lanes, start, end, cars, people, smart, seed }: Idea): Question | null {
-  const trips = { cars, people, smart, seed };
+export function toQuestion({ what, road, lanes, start, end, cars, people, smart, seed, mornings }: Idea): Question | null {
+  const trips = { cars, people, smart, seed, mornings };
   if (what === "close") return { what, road, lanes: 1, start: null, end: null, ...trips };
   if (what === "widen") return { what, road, lanes, start: null, end: null, ...trips };
   if (what === "lights") return { what, road: "", lanes: 1, start: null, end: null, ...trips };

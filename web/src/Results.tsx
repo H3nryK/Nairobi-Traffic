@@ -1,16 +1,24 @@
 import type { Ref } from "react";
 import type { Answer, Comparison, Day, What } from "./api";
+import { signed } from "./Asked";
 
 const minutes = (day: Day) => (day.minutes === null ? "–" : day.minutes.toFixed(1));
-const percent = (share: number) => `${Math.round(share * 100)}%`;
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const whole = (n: number) => Math.round(n).toLocaleString("en"); // an average can be 80.4 vehicles
 
 type Props = { answer: Answer; what: What; ref: Ref<HTMLElement> };
 
 export function Results({ answer, what, ref }: Props) {
-  const { matatu, wait, used } = answer;
+  const { matatu, wait, used, mornings, each, chance } = answer;
   return (
     <section aria-label="Results" ref={ref}>
       <h2>{answer.title}</h2>
+      {mornings > 1 && (
+        <>
+          <p>The average of {mornings} mornings, each with other random trips. The maps show the first one.</p>
+          <p>People within an hour, morning by morning: {each.map(signed).join(" · ")}.</p>
+        </>
+      )}
       <table>
         <thead>
           <tr>
@@ -27,18 +35,18 @@ export function Results({ answer, what, ref }: Props) {
         </tbody>
       </table>
       <p>
-        Vehicles that {what === "lights" ? "came past these lights" : "drove on this road"}: {used.normal.toLocaleString("en")} → {used.changed.toLocaleString("en")}.
+        Vehicles that {what === "lights" ? "came past these lights" : "drove on this road"}: {whole(used.normal)} → {whole(used.changed)}.
       </p>
       {matatu && wait && (
         <p>
-          The wait for one of the {matatu.count} matatus goes from {minutes(wait.normal)} to {minutes(wait.changed)} minutes.
-          {answer.stops_missed > 0 && ` ${percent(answer.stops_missed)} of their stops are cut off.`}
+          The wait for one of the {whole(matatu.count)} matatus goes from {minutes(wait.normal)} to {minutes(wait.changed)} minutes.
+          {answer.stops_missed > 0 && ` ${Math.round(answer.stops_missed * 100)}% of their stops are cut off.`}
         </p>
       )}
       <p>Averages leave out people who never arrived. “Within an hour” counts them as late, so it is the fairer number.</p>
       <p>
-        Changes under {answer.chance.car * 100} points for drivers and {answer.chance.passenger * 100} for passengers can be
-        chance. Shuffle the trips and run again to be sure.
+        Changes under {(chance.car * 100).toFixed(1)} points for drivers and {(chance.passenger * 100).toFixed(1)} for
+        passengers can be luck. More mornings make that smaller.
       </p>
     </section>
   );
@@ -50,7 +58,7 @@ function Row({ label, group: { normal, changed } }: { label: string; group: Comp
       <th scope="row">{label}</th>
       <Change from={minutes(normal)} to={minutes(changed)} />
       <Change from={percent(normal.on_time)} to={percent(changed.on_time)} />
-      <Change from={normal.never.toLocaleString("en")} to={changed.never.toLocaleString("en")} />
+      <Change from={whole(normal.never)} to={whole(changed.never)} />
     </tr>
   );
 }

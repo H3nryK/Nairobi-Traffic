@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
-import { type Answer, type DayName, type Film, getAnswer, getJunctionAt, getLights, getRoadAt, getRoadLines, getRoadNames, type Light, type Line, type Point } from "./api";
+import { type Answer, type DayName, type Film, getAnswer, getFilms, getJunctionAt, getLights, getRoadAt, getRoadLines, getRoadNames, type Light, type Line, type Point } from "./api";
 import { Asked, type Past } from "./Asked";
 import { Drawer } from "./Drawer";
 import { Form } from "./Form";
-import { FIRST_IDEA, type Idea, kilometres, newRoad, placeEnd, sameQuestion, sameTrips, toQuestion } from "./idea";
+import { FIRST_IDEA, type Idea, kilometres, newRoad, placeEnd, sameQuestion, toQuestion } from "./idea";
 import { Player } from "./Player";
 import { Results } from "./Results";
 import { LOW, SHEET, useMedia } from "./theme";
@@ -22,7 +22,9 @@ export function App() {
   const [roadLines, setRoadLines] = useState<Line[]>([]); // the shape of idea.road
   const [shown, setShown] = useState<Shown | null>(null); // the answer on the maps
   const [past, setPast] = useState<Past[]>([]); // every answer so far
-  const [running, setRunning] = useState<Idea | null>(null);
+  const [running, setRunning] = useState<Idea | null>(null); // no answer yet, not even of one morning
+  const [adding, setAdding] = useState(false); // there is an answer, and more mornings are on their way
+  const latest = useRef<AbortController>(null); // a new run ends the one before
   const [problem, setProblem] = useState("");
   const [view, setView] = useState(NAIROBI); // both maps always look at the same place
   const [picture, setPicture] = useState(0);
@@ -81,19 +83,34 @@ export function App() {
   async function run(asked: Idea) {
     const question = toQuestion(asked);
     if (!question) return;
+    latest.current?.abort();
+    latest.current = new AbortController();
+    const { signal } = latest.current;
     setIdea(asked);
     setRunning(asked);
+    setAdding(false);
     setProblem("");
     if (phone) setOpen(false); // out of the way, to watch the map
     try {
-      const { answer, films } = await getAnswer(question);
-      setShown({ idea: asked, answer, films });
-      setPast((all) => [{ idea: asked, answer }, ...all.filter((p) => p.answer.id !== answer.id)]);
-      setPicture(0);
+      let films: Record<DayName, Film> | null = null;
+      for (let done = 0; done < asked.mornings; ) {
+        const answer = await getAnswer(question, done, signal);
+        const first = !films;
+        films ??= await getFilms(answer);
+        if (signal.aborted) return;
+        if (first) setPicture(0);
+        setRunning(null);
+        done = answer.mornings;
+        setAdding(done < asked.mornings);
+        setShown({ idea: asked, answer, films });
+        setPast((all) => [{ idea: asked, answer }, ...all.filter((p) => p.answer.id !== answer.id)]);
+      }
     } catch (error) {
+      if (signal.aborted) return;
       report(error as Error);
+      setRunning(null);
+      setAdding(false);
     }
-    setRunning(null);
   }
 
   const building = idea.what === "build";
@@ -122,7 +139,7 @@ export function App() {
   let headline: ReactNode = <Asking idea={idea} />;
   if (problem) headline = problem;
   else if (running) headline = "Working it out, second by second…";
-  else if (upToDate) headline = <Outcome answer={shown.answer} />;
+  else if (upToDate) headline = <Outcome answer={shown.answer} of={adding ? idea.mornings : 0} />;
   else if (open) headline = <b>What if Nairobi changed something?</b>;
 
   const pictures = shown ? Math.max(shown.films.normal.counts.length, shown.films.changed.counts.length) : 0;
@@ -141,13 +158,11 @@ export function App() {
       <Drawer open={open} onOpen={setOpen} sheet={sheet} headline={headline} action={(running || (ready && !upToDate)) && runButton}>
         <Form idea={idea} roadNames={roadNames} broken={broken.length} running={!!running} onChange={change} />
         {runButton}
-        {!upToDate && (
-          <p className="hint" role="status">
-            {shown && sameTrips(shown.idea, running ?? idea)
-              ? "Same trips as before, so only the changed day has to be worked out: about 15 seconds."
-              : "Every car and matatu moves second by second: about half a minute."}
-          </p>
-        )}
+        <p className="hint" role="status">
+          {upToDate
+            ? adding && `${shown.answer.mornings} of ${idea.mornings} mornings done. The average gets better with each one.`
+            : `Every car and matatu moves second by second. The first morning takes about 20 seconds${idea.mornings > 1 ? ", then the others follow" : ""}.`}
+        </p>
         {problem && <p role="alert">{problem}</p>}
         {shown && <Results answer={shown.answer} what={what} ref={results} />}
         {shown && <Asked past={past} shown={shown} running={!!running} onAsk={run} />}
@@ -198,12 +213,13 @@ function Asking({ idea: { what, road, lanes, start, end } }: { idea: Idea }) {
   return <>Build <b>{kilometres(start, end).toFixed(1)} km</b> of road, {start.place} to {end.place}?</>;
 }
 
-/** The answer in one line. */
-function Outcome({ answer: { title, gain } }: { answer: Answer }) {
+/** The answer in one line. `of`: how many mornings it will be about, while they are not all done. */
+function Outcome({ answer: { title, gain, mornings }, of }: { answer: Answer; of: number }) {
   return (
     <>
       <b>{gain ? `${Math.abs(gain).toLocaleString("en")} ${gain > 0 ? "more" : "fewer"} people arrive within an hour` : "No clear effect"}:</b>{" "}
       {title}
+      {of > 0 && <small> ({mornings} of {of} mornings)</small>}
     </>
   );
 }

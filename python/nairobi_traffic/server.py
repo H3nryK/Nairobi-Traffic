@@ -11,14 +11,14 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ._engine import Stop
 from .changes import make_change
-from .experiment import Answer, Question
+from .experiment import TOGETHER, Mornings, Question
 from .film import EVERY
 from .roads import RoadMap
 
 PAGE = Path(__file__).resolve().parents[2] / "web" / "dist"
-DAYS = ("normal", "changed")
-KEEP = 4   # finished answers to remember; each holds about 20 MB of film
+KEEP = 8   # answers to remember; each holds about 20 MB of film
 
 
 class Ask(BaseModel):
@@ -32,12 +32,16 @@ class Ask(BaseModel):
     people: int = Field(10_000, ge=0, le=40_000)
     smart: int = Field(50, ge=0, le=100)
     seed: int = Field(1, ge=0, le=1_000_000)
+    mornings: int = Field(1, ge=1, le=10)   # how many to take the average of
+    have: int = Field(0, ge=0)              # how many of them the page has already
 
 
 def make_app(roads):
     app = FastAPI(title="Nairobi traffic")
     answers = OrderedDict()
+    known = {}   # the normal days of the latest trips, for the next question about them
     busy = threading.Lock()   # one simulation at a time: each one already uses every core
+    latest = Stop()           # ends the question that came last, when there is a newer one
 
     @app.get("/api/roads")
     def road_names():
@@ -66,29 +70,41 @@ def make_app(roads):
 
     @app.post("/api/answer")
     def answer(ask: Ask):
-        """Simulate both days. Takes about half a minute, less for a question on the same trips."""
-        question = Question(**ask.model_dump())
+        """The average so far, if that is more than the page has. If not, simulate the next few mornings.
+        The page asks again until it has as many `mornings` as it wants, so it never has to wait long.
+        A new question ends the one that is still running."""
+        nonlocal latest
+        question = Question(**ask.model_dump(exclude={"mornings", "have"}))
         check(make_change, roads, question)   # say so now if it makes no sense, not after the wait
         key = "-".join(map(str, astuple(question)))
+        latest.set()
+        latest = stop = Stop()
         with busy:
             if key not in answers:
-                earlier = next(reversed(answers.values()), None)
-                answers[key] = Answer(question, roads, EVERY, earlier)
+                if question.trips not in known:
+                    known.clear()
+                answers[key] = Mornings(question, roads, EVERY, known)
                 if len(answers) > KEEP:
                     answers.popitem(last=False)
             answers.move_to_end(key)
-            done = answers[key]
-        return {"id": key, "every": EVERY, **done.summary(),
-                "lines": done.change.roads.lines(done.change.where),
-                "films": {day: getattr(done, day).film.counts.tolist() for day in DAYS}}
+            found = answers[key]
+            ready = len(found.done)
+            if ready <= ask.have:
+                try:
+                    for _ in found.run(min(ready + TOGETHER, ask.mornings) if ready else 1, stop):
+                        pass
+                except InterruptedError:
+                    raise HTTPException(409, "A newer question took over. Run this one again.")
+        return {"id": key, "every": EVERY, **found.summary(ask.mornings),
+                "lines": found.change.roads.lines(found.change.where),
+                "films": {day: film.counts.tolist() for day, film in found.films.items()}}
 
     @app.get("/api/film")
-    def film(id: str, day: str):
+    def film(id: str, day: Literal["normal", "changed"]):
         """The dots of one day, as raw numbers: longitude, latitude, longitude, latitude..."""
-        if id not in answers or day not in DAYS:
+        if id not in answers or not answers[id].films:
             raise HTTPException(404, "That film is gone. Run the question again.")
-        dots = getattr(answers[id], day).film.dots
-        return Response(dots.astype("<f4").tobytes(), media_type="application/octet-stream")
+        return Response(answers[id].films[day].dots.astype("<f4").tobytes(), media_type="application/octet-stream")
 
     def check(work, *asked):
         """Turns a question that makes no sense into an answer the page can show."""

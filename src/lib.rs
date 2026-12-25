@@ -15,12 +15,12 @@ mod traffic;
 
 use city::City;
 use junctions::Junctions;
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyInterruptedError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use riders::Riders;
 use routing::Trips;
-use traffic::{Day, Orders};
+use traffic::{Day, Orders, Stop};
 
 fn wrong<T>(message: &'static str) -> PyResult<T> {
     Err(PyValueError::new_err(message))
@@ -85,11 +85,12 @@ impl City {
     /// - `riders`: people waiting for matatus
     /// - `film_every`: seconds between pictures of the traffic, 0 for none
     /// - `junctions`: the lights and roundabouts; without them everyone drives straight on
-    #[pyo3(signature = (trips, depart, seconds, smart=vec![], stage_time=20, riders=None, film_every=0, junctions=None))]
+    /// - `stop`: set it to end the day early, with an InterruptedError
+    #[pyo3(signature = (trips, depart, seconds, smart=vec![], stage_time=20, riders=None, film_every=0, junctions=None, stop=None))]
     #[allow(clippy::too_many_arguments)]
     fn drive(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize,
              smart: Vec<bool>, stage_time: usize, riders: Option<PyRef<'_, Riders>>, film_every: usize,
-             junctions: Option<PyRef<'_, Junctions>>) -> PyResult<Day> {
+             junctions: Option<PyRef<'_, Junctions>>, stop: Option<PyRef<'_, Stop>>) -> PyResult<Day> {
         if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
             return wrong("every vehicle needs a departure time");
         }
@@ -107,8 +108,11 @@ impl City {
         if junctions.is_some_and(|j| j.light.len() != self.u.len()) {
             return wrong("junctions needs one entry per road");
         }
-        let orders = Orders { trips, depart: &depart, seconds, smart: &smart, stage_time, riders, film_every, junctions };
-        Ok(py.detach(|| self.simulate(&orders)))
+        let stop = stop.as_deref();
+        let orders = Orders { trips, depart: &depart, seconds, smart: &smart, stage_time, riders, film_every, junctions, stop };
+        let day = py.detach(|| self.simulate(&orders));
+        if stop.is_some_and(Stop::is_set) { return Err(PyInterruptedError::new_err("stopped")); }
+        Ok(day)
     }
 }
 
@@ -197,5 +201,6 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Riders>()?;
     m.add_class::<Junctions>()?;
     m.add_class::<Day>()?;
+    m.add_class::<Stop>()?;
     Ok(())
 }

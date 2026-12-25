@@ -76,6 +76,9 @@ nairobi serve
 This opens the live map in your browser. Pick **Close a road**, **Add lanes**, **New road** or
 **Fix the lights**, press **Run**, and compare your ideas.
 
+The first morning is ready in about 20 seconds. Then it tries the same change on four other mornings,
+each with other random trips, and shows the average.
+
 <details>
 <summary><b>Just the numbers, in the terminal</b></summary>
 
@@ -95,6 +98,7 @@ Every question also takes:
 - `--cars 20000` how many cars
 - `--people 10000` how many matatu passengers
 - `--smart 50` the % of car drivers who avoid jams
+- `--mornings 5` how many mornings to take the average of
 - `--seed 1` another number gives other random trips
 
 </details>
@@ -118,8 +122,9 @@ junctions fell by almost 90%. But that was just 4% of all the waiting in the cit
 further east, on their way into town.
 
 > [!TIP]
-> Small differences can be pure chance: closing a street that nobody uses already moves the matatu
-> passengers by up to 6 points. Press **Shuffle the trips** and run again before you believe one.
+> One morning can be luck: closing a street that nobody uses already moves the matatu passengers by up to
+> 6 points. The average of 5 mornings can still be off by 2.7, so smaller changes count as "no clear
+> effect". Move the **Mornings** slider up to see smaller ones.
 
 ## How it works
 
