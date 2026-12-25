@@ -4,13 +4,14 @@ import nairobi_traffic as nt
 
 road = sys.argv[1] if len(sys.argv) > 1 else "Uhuru Highway"
 cars = int(sys.argv[2]) if len(sys.argv) > 2 else 20_000
+seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 
 m = np.load("nairobi.npz")
 shut = np.char.find(m["name"], road) >= 0
 if not shut.any():
     sys.exit(f"No road called {road!r} on the map")
 
-rng = np.random.default_rng(1)
+rng = np.random.default_rng(seed)
 nodes = int(m["nodes"])
 start = rng.integers(0, nodes, cars).tolist()
 end = rng.integers(0, nodes, cars).tolist()
