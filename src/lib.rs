@@ -9,6 +9,11 @@ const FAR: u64 = u64::MAX;
 const NO_ROAD: usize = usize::MAX;
 const LANDMARKS: usize = 8;
 
+// Smart drivers: a tenth of them look at the traffic every 30 seconds,
+// so each one looks every 5 minutes.
+const LOOK_EVERY: usize = 30;
+const TURNS: usize = 10;
+
 /// A car on the move: which car, how many roads it has finished, metres along this one.
 type Car = (usize, usize, f64);
 
@@ -112,7 +117,7 @@ fn times_from(source: usize, next: &[Vec<usize>], far_end: &[usize], cost: &[u64
 
 impl City {
     /// A drive time from `n` to `t` that is never too high. It only uses known
-    /// landmark times, and closing roads can only make real trips longer.
+    /// landmark times; closed roads and traffic can only make real trips longer.
     fn at_least(&self, n: usize, t: usize) -> u64 {
         let (a, b) = (&self.signposts[n], &self.signposts[t]);
         let mut best = 0;
@@ -125,7 +130,8 @@ impl City {
     }
 
     /// Fastest route from `s` to `t`, looking towards `t` first (A*).
-    fn route(&self, search: &mut Search, closed: &[bool], s: usize, t: usize) -> Option<Arc<Route>> {
+    fn route(&self, search: &mut Search, closed: &[bool], cost: &[u64],
+             s: usize, t: usize) -> Option<Arc<Route>> {
         search.reset();
         search.dist[s] = 0;
         search.touched.push(s);
@@ -135,7 +141,7 @@ impl City {
             if d > search.dist[n] { continue; }
             for &e in &self.out[n] {
                 if closed[e] { continue; }
-                let (m, nd) = (self.v[e], d + self.cost[e]);
+                let (m, nd) = (self.v[e], d + cost[e]);
                 if nd < search.dist[m] {
                     if search.dist[m] == FAR { search.touched.push(m); }
                     search.dist[m] = nd;
@@ -155,22 +161,59 @@ impl City {
         Some(Arc::new(Route { roads, millis: search.dist[t] }))
     }
 
-    /// Share of full speed on a road. Fuller road = slower, never below 10%.
-    /// A car only counts the others, so one car alone drives at full speed.
-    fn pace(&self, e: usize, count: &[f64]) -> f64 {
-        (1.0 - (count[e] - 1.0) / self.room[e]).max(0.1)
+    /// Share of full speed on a road shared with `others`. Fuller = slower, never below 10%.
+    fn pace(&self, e: usize, others: f64) -> f64 {
+        (1.0 - others / self.room[e]).max(0.1)
     }
 
-    fn check(&self, trips: &Trips, depart: &[usize]) -> PyResult<()> {
+    fn check(&self, trips: &Trips, depart: &[usize], smart: &[bool]) -> PyResult<()> {
         if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
             return Err(PyValueError::new_err("every car needs a departure time"));
+        }
+        if !smart.is_empty() && smart.len() != depart.len() {
+            return Err(PyValueError::new_err("smart needs one True/False per car"));
         }
         Ok(())
     }
 
+    /// Smart drivers compare the road ahead with the best route in current traffic.
+    /// They switch only if it saves at least 1 minute and 10% of the time left.
+    fn avoid_jams(&self, trips: &Trips, smart: &[bool], now: usize, count: &[f64],
+                  active: &mut [Car], routes: &mut [Option<Arc<Route>>]) {
+        let turn = now / LOOK_EVERY % TURNS;
+        let looking: Vec<usize> = (0..active.len())
+            .filter(|&i| smart[active[i].0] && active[i].0 % TURNS == turn).collect();
+        if looking.is_empty() { return; }
+        let live: Vec<u64> = (0..self.cost.len())
+            .map(|e| (self.cost[e] as f64 / self.pace(e, count[e])) as u64).collect();
+
+        let known = &*routes;
+        let cars = &*active;
+        let better: Vec<(usize, Arc<Route>)> = looking.par_iter()
+            .map_init(|| Search::new(self.out.len()), |search, &i| {
+                let (c, step, _) = cars[i];
+                let ahead = &known[c].as_ref()?.roads[step..]; // the current road comes first
+                let (corner, end) = (self.v[ahead[0]], trips.end[c]);
+                let stay: u64 = ahead[1..].iter().map(|&e| live[e]).sum();
+                let worth_it = |millis: u64| millis + 60_000 <= stay && millis * 10 <= stay * 9;
+                if !worth_it(self.at_least(corner, end)) { return None; }
+                let found = self.route(search, &trips.closed, &live, corner, end)?;
+                if !worth_it(found.millis) { return None; }
+                let mut roads = vec![ahead[0]];
+                roads.extend(&found.roads);
+                Some((i, Arc::new(Route { roads, millis: found.millis })))
+            })
+            .flatten().collect();
+        for (i, route) in better {
+            routes[active[i].0] = Some(route);
+            active[i].1 = 0; // the new route starts on the current road
+        }
+    }
+
     /// The driving rules. `look` gets to see all the cars after every second.
-    fn simulate(&self, trips: &Trips, depart: &[usize], seconds: usize,
-                mut look: impl FnMut(usize, &[Car], &[f64])) -> Vec<f64> {
+    fn simulate(&self, trips: &Trips, depart: &[usize], seconds: usize, smart: &[bool],
+                mut look: impl FnMut(usize, &[Car], &[f64], &[Option<Arc<Route>>])) -> Vec<f64> {
+        let mut routes = trips.routes.clone(); // smart drivers may change theirs
         let mut leaving = vec![Vec::new(); seconds];
         for (c, &d) in depart.iter().enumerate() {
             if d < seconds { leaving[d].push(c); }
@@ -182,18 +225,21 @@ impl City {
 
         for now in 0..seconds {
             for &c in &leaving[now] {
-                match &trips.routes[c] {
+                match &routes[c] {
                     Some(r) if r.roads.is_empty() => times[c] = 0.0,
                     Some(r) => { count[r.roads[0]] += 1.0; active.push((c, 0, 0.0)); }
                     None => {}
                 }
             }
+            if !smart.is_empty() && now % LOOK_EVERY == 0 {
+                self.avoid_jams(trips, smart, now, &count, &mut active, &mut routes);
+            }
             let mut i = 0;
             while i < active.len() {
                 let (c, mut step, mut pos) = active[i];
-                let r = &trips.routes[c].as_ref().unwrap().roads;
+                let r = &routes[c].as_ref().unwrap().roads;
                 let e = r[step];
-                pos += self.speed[e] * self.pace(e, &count);
+                pos += self.speed[e] * self.pace(e, count[e] - 1.0); // everyone but me
                 while step < r.len() && pos >= self.length[r[step]] {
                     pos -= self.length[r[step]];
                     count[r[step]] -= 1.0;
@@ -208,7 +254,7 @@ impl City {
                     i += 1;
                 }
             }
-            look(now, &active, &count);
+            look(now, &active, &count, &routes);
             if active.is_empty() && now >= last { break; } // everyone is home
         }
         times
@@ -272,7 +318,7 @@ impl City {
         }
         let closed = vec![false; self.u.len()];
         let routes = py.detach(|| (0..start.len()).into_par_iter()
-            .map_init(|| Search::new(nodes), |s, c| self.route(s, &closed, start[c], end[c]))
+            .map_init(|| Search::new(nodes), |s, c| self.route(s, &closed, &self.cost, start[c], end[c]))
             .collect());
         Ok(Trips { searched: start.len(), start, end, closed, routes })
     }
@@ -290,7 +336,7 @@ impl City {
             let todo: Vec<usize> = (0..trips.routes.len()).filter(|&c| !keeps(c)).collect();
             let found: Vec<_> = todo.par_iter()
                 .map_init(|| Search::new(self.out.len()),
-                          |s, &c| self.route(s, &closed, trips.start[c], trips.end[c]))
+                          |s, &c| self.route(s, &closed, &self.cost, trips.start[c], trips.end[c]))
                 .collect();
             let mut routes = trips.routes.clone();
             for (&c, r) in todo.iter().zip(found) { routes[c] = r; }
@@ -300,29 +346,32 @@ impl City {
     }
 
     /// Drive every car, second by second. Gives seconds per trip; -1 means it never arrived.
-    fn drive(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize)
-             -> PyResult<Vec<f64>> {
-        self.check(trips, &depart)?;
-        Ok(py.detach(|| self.simulate(trips, &depart, seconds, |_, _, _| {})))
+    /// `smart` marks the drivers who reroute around jams; leave it out for none.
+    #[pyo3(signature = (trips, depart, seconds, smart=vec![]))]
+    fn drive(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize,
+             smart: Vec<bool>) -> PyResult<Vec<f64>> {
+        self.check(trips, &depart, &smart)?;
+        Ok(py.detach(|| self.simulate(trips, &depart, seconds, &smart, |_, _, _, _| {})))
     }
 
     /// Same as `drive`, but also records where the cars are every `every` seconds.
+    #[pyo3(signature = (trips, depart, seconds, every, smart=vec![]))]
     fn film(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize,
-            every: usize) -> PyResult<(Vec<f64>, Vec<Frame>)> {
-        self.check(trips, &depart)?;
+            every: usize, smart: Vec<bool>) -> PyResult<(Vec<f64>, Vec<Frame>)> {
+        self.check(trips, &depart, &smart)?;
         if every == 0 {
             return Err(PyValueError::new_err("every must be at least 1 second"));
         }
         Ok(py.detach(|| {
             let mut frames = Vec::new();
-            let times = self.simulate(trips, &depart, seconds, |now, active, count| {
+            let times = self.simulate(trips, &depart, seconds, &smart, |now, active, count, routes| {
                 if now % every != 0 { return; }
                 let mut frame: Frame = Default::default();
                 for &(c, step, pos) in active {
-                    let e = trips.routes[c].as_ref().unwrap().roads[step];
+                    let e = routes[c].as_ref().unwrap().roads[step];
                     frame.0.push(e);
                     frame.1.push(pos / self.length[e]);
-                    frame.2.push(self.pace(e, count));
+                    frame.2.push(self.pace(e, count[e] - 1.0));
                 }
                 frames.push(frame);
             });

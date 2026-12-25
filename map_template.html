@@ -86,7 +86,8 @@ $("title").textContent = `What if ${D.road} closes?`;
 $("summary").textContent =
   `Average trip: ${days[0].average.toFixed(1)} min on a normal day, ${days[1].average.toFixed(1)} min with it closed. ` +
   `${D.rerouted.toLocaleString()} of ${D.cars.toLocaleString()} cars had to find another way` +
-  (D.noRoute > 0 ? `, and ${D.noRoute} had none.` : ".");
+  (D.noRoute > 0 ? `, and ${D.noRoute} had none.` : ".") +
+  ` ${D.smart}% of drivers avoid jams.`;
 $("near").textContent = `Zoom to ${D.road}`;
 $("shutKey").textContent = `${D.road} when closed (solid when open)`;
 $("time").max = frames - 1;

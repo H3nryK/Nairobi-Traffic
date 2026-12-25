@@ -1,6 +1,8 @@
 """Film a normal day and a day with a road closed, then open both as a live map.
 
-    python live_map.py "Uhuru Highway" 20000 1
+    python live_map.py "Uhuru Highway" 20000 1 50
+
+The numbers are: cars, seed, and % of drivers who avoid jams.
 """
 import base64, json, sys, webbrowser
 from pathlib import Path
@@ -10,6 +12,7 @@ import nairobi_traffic as nt
 road = sys.argv[1] if len(sys.argv) > 1 else "Uhuru Highway"
 cars = int(sys.argv[2]) if len(sys.argv) > 2 else 20_000
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+smart = int(sys.argv[4]) if len(sys.argv) > 4 else 0   # % of drivers who avoid jams
 EVERY = 30   # seconds between frames
 
 m = np.load("nairobi.npz")
@@ -26,14 +29,15 @@ nodes = int(m["nodes"])
 start = rng.integers(0, nodes, cars).tolist()
 end = rng.integers(0, nodes, cars).tolist()
 depart = rng.integers(0, 3600, cars).tolist()
+avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 
 print("Planning and filming...")
 city = nt.City(nodes, u.tolist(), v.tolist(), m["length"].tolist(),
                m["speed"].tolist(), m["lanes"].astype(float).tolist())
 normal = city.plan(start, end)
 detour = city.replan(normal, shut.tolist())
-a, film_a = city.film(normal, depart, 4 * 3600, EVERY)
-b, film_b = city.film(detour, depart, 4 * 3600, EVERY)
+a, film_a = city.film(normal, depart, 4 * 3600, EVERY, avoid)
+b, film_b = city.film(detour, depart, 4 * 3600, EVERY, avoid)
 a, b = np.array(a), np.array(b)
 ok = (a >= 0) & (b >= 0)
 
@@ -66,7 +70,7 @@ def tidy(name):   # "['A Road', 'B Road']" -> "A Road / B Road"
 # 3. Hand everything to the web page
 unique, which = np.unique(names, return_inverse=True)
 data = {
-    "road": road, "cars": cars, "every": EVERY, "rerouted": detour.searched,
+    "road": road, "cars": cars, "every": EVERY, "smart": smart, "rerouted": detour.searched,
     "noRoute": int((b < 0).sum() - (a < 0).sum()),
     "metres": 1 / shrink, "width": float(x.max()), "height": float(y.max()),
     "x": pack(x, "<u2"), "y": pack(y, "<u2"), "u": pack(u, "<u4"), "v": pack(v, "<u4"),

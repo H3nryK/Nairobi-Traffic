@@ -5,6 +5,7 @@ import nairobi_traffic as nt
 road = sys.argv[1] if len(sys.argv) > 1 else "Uhuru Highway"
 cars = int(sys.argv[2]) if len(sys.argv) > 2 else 20_000
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+smart = int(sys.argv[4]) if len(sys.argv) > 4 else 0   # % of drivers who avoid jams
 
 m = np.load("nairobi.npz")
 shut = np.char.find(m["name"], road) >= 0
@@ -16,6 +17,7 @@ nodes = int(m["nodes"])
 start = rng.integers(0, nodes, cars).tolist()
 end = rng.integers(0, nodes, cars).tolist()
 depart = rng.integers(0, 3600, cars).tolist()   # all leave within 1 hour
+avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 
 def timed(label, job, *args):
     t = time.perf_counter()
@@ -27,13 +29,14 @@ def timed(label, job, *args):
 city = timed("Load the city", nt.City, nodes, m["u"].tolist(), m["v"].tolist(),
              m["length"].tolist(), m["speed"].tolist(), m["lanes"].astype(float).tolist())
 
+print(f"Drivers who avoid jams: {smart}%")
 print("Normal day")
 normal = timed("Plan routes", city.plan, start, end)
-a = np.array(timed("Drive", city.drive, normal, depart, 4 * 3600))
+a = np.array(timed("Drive", city.drive, normal, depart, 4 * 3600, avoid))
 
 print(f"{road} closed ({shut.sum()} segments)")
 detour = timed("Plan detours", city.replan, normal, shut.tolist())
-b = np.array(timed("Drive", city.drive, detour, depart, 4 * 3600))
+b = np.array(timed("Drive", city.drive, detour, depart, 4 * 3600, avoid))
 
 ok = (a >= 0) & (b >= 0)
 empty = np.array(normal.empty_road_times())
