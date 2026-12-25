@@ -6,7 +6,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Ref } from "react";
 import { Layer, Map, type MapRef, Source, useControl, type ViewState } from "react-map-gl/maplibre";
 import type { Film, Line } from "./api";
-import { useTheme } from "./theme";
+import { useMedia, useTheme } from "./theme";
 
 setWorkerUrl(workerUrl);
 
@@ -31,6 +31,7 @@ type Props = {
 
 export function TrafficMap({ title, view, onView, onPick, chosen, road, closed, film, picture, ref }: Props) {
   const theme = useTheme();
+  const touch = useMedia("(pointer: coarse)");
   const counts = film?.counts[picture];
   return (
     <figure>
@@ -53,7 +54,7 @@ export function TrafficMap({ title, view, onView, onPick, chosen, road, closed, 
           onMove={(e) => onView(e.viewState)}
           onClick={(e) => {
             const metresPerPixel = 78_271 / 2 ** view.zoom; // near the equator
-            onPick(e.lngLat.lng, e.lngLat.lat, 8 * metresPerPixel);
+            onPick(e.lngLat.lng, e.lngLat.lat, (touch ? 16 : 8) * metresPerPixel); // fingers are less exact
           }}
         >
           <Road id="chosen" lines={chosen} paint={{ "line-color": theme.ink, "line-width": 11, "line-opacity": 0.22 }} />

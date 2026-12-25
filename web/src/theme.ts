@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 type Colour = [red: number, green: number, blue: number];
 
@@ -22,11 +22,21 @@ export const THEMES = {
 };
 export type Theme = (typeof THEMES)[keyof typeof THEMES];
 
-const dark = matchMedia("(prefers-color-scheme: dark)");
-const watch = (changed: () => void) => {
-  dark.addEventListener("change", changed);
-  return () => dark.removeEventListener("change", changed);
-};
+/** Screens where the drawer is a sheet at the bottom. styles.css has the same rule. */
+export const SHEET = "(max-width: 900px) and (orientation: portrait)";
+
+/** Is this true about the screen? Follows changes, such as turning a phone. */
+export function useMedia(query: string): boolean {
+  const watch = useCallback(
+    (changed: () => void) => {
+      const media = matchMedia(query);
+      media.addEventListener("change", changed);
+      return () => media.removeEventListener("change", changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(watch, () => matchMedia(query).matches);
+}
 
 /** Follows the light or dark setting of the computer. */
-export const useTheme = (): Theme => THEMES[useSyncExternalStore(watch, () => dark.matches) ? "dark" : "light"];
+export const useTheme = (): Theme => THEMES[useMedia("(prefers-color-scheme: dark)") ? "dark" : "light"];

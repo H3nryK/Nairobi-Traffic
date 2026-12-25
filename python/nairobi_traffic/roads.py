@@ -1,6 +1,7 @@
 """The road map: loading it, searching it, and handing it to Rust."""
 import ast
 import json
+from collections import defaultdict
 from functools import cached_property
 
 import numpy as np
@@ -46,8 +47,14 @@ class RoadMap:
 
     @cached_property
     def road_names(self):
-        """All road names, for search boxes. Stretches with several names count for each."""
-        return sorted({name for names in self._names[0] for name in names})
+        """All road names, biggest road first, so search boxes can suggest the ones that matter.
+        Stretches with several names count for each."""
+        names, which = self._names
+        size = defaultdict(float)
+        for some, metres in zip(names, np.bincount(which, self.length * self.lanes)):
+            for name in some:
+                size[name] += metres
+        return sorted(size, key=lambda name: (-size[name], name))
 
     def called(self, road):
         """True for every stretch with this name. If no road is called exactly that,
