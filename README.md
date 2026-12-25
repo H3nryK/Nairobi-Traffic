@@ -105,17 +105,17 @@ Every question also takes:
 
 ## What it found
 
-Change in how many of 30,000 people arrive within an hour:
+Change in how many of 30,000 people arrive within an hour, on average over 5 mornings:
 
-| Idea | People |
-|:--|--:|
-| New road, Kayole to town | **+2,977 to +3,592** |
-| Kasarani Mwiki Road, 1 more lane | **0 to +884** |
-| Jogoo Road, 1 more lane | no clear effect |
-| Fix the 8 broken traffic lights | no clear effect |
-| Close Jogoo Road | **−926 to −1,226** |
+| Idea | Average | Single mornings |
+|:--|--:|--:|
+| New road, Kayole to town | **+3,321** | +2,977 to +3,664 |
+| Kasarani Mwiki Road, 1 more lane | **+555** | +312 to +751 |
+| Fix the 8 broken traffic lights | no clear effect | +11 to +336 |
+| Jogoo Road, 1 more lane | no clear effect | −268 to +480 |
+| Close Jogoo Road | **−1,105** | −857 to −1,226 |
 
-Every idea was tried with three sets of random trips.
+As a check, four quiet streets were closed too. All four gave "no clear effect", as they should.
 
 **Why don't the lights help more?** They do, but only where they are. On one morning, waiting at those 8
 junctions fell by almost 90%. But that was just 4% of all the waiting in the city: most cars stood still
@@ -124,7 +124,7 @@ further east, on their way into town.
 > [!TIP]
 > One morning can be luck: closing a street that nobody uses already moves the matatu passengers by up to
 > 6 points. The average of 5 mornings can still be off by 2.7, so smaller changes count as "no clear
-> effect". Move the **Mornings** slider up to see smaller ones.
+> effect". Move the **Mornings to average** slider up to see smaller ones.
 
 ## How it works
 
