@@ -2,7 +2,7 @@
 
 # Nairobi traffic
 
-**What happens to everyone's morning if a road closes, gets another lane, or if we build a new one?**
+**What happens to everyone's morning if we close a road, widen it, build a new one, or fix the traffic lights?**
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11+-257de0)
 ![Rust](https://img.shields.io/badge/Rust-engine-dc3c3d)
@@ -73,8 +73,8 @@ npm run build
 nairobi serve
 ```
 
-This opens the live map in your browser. Pick **Close a road**, **Add lanes** or **New road**, press
-**Run**, and compare your ideas.
+This opens the live map in your browser. Pick **Close a road**, **Add lanes**, **New road** or
+**Fix the lights**, press **Run**, and compare your ideas.
 
 <details>
 <summary><b>Just the numbers, in the terminal</b></summary>
@@ -85,6 +85,7 @@ This opens the live map in your browser. Pick **Close a road**, **Add lanes** or
 nairobi close "Jogoo Road"
 nairobi widen "Juja Road" --lanes 1
 nairobi build Kayole Town --lanes 2
+nairobi lights
 ```
 
 `build` takes `Town`, an estate (`Umoja`, `Kayole`, `Kasarani`, `Kibera`) or `longitude,latitude`.
@@ -166,7 +167,7 @@ Do you know better? Change `WORKS`, `POLICE` or `OFF` in the list at the top of
 - `roads` the map
 - `junctions` the traffic lights, and which ones work
 - `morning` who travels where
-- `changes` closing, widening and building
+- `changes` closing, widening, building and fixing the lights
 - `experiment` before against after
 - `film` dots for the map
 - `server` what the page talks to
@@ -221,8 +222,8 @@ your guess.
 
 <br>
 
-- Lights change every 90 seconds and police every 4 minutes. Real ones adjust to the traffic, and the time
-  for the police is a guess.
+- Every light works on its own: it changes when nobody comes through any more, or after 27 to 53 seconds.
+  Police let everyone have a turn once in 4 minutes. That time is a guess.
 - At other junctions nobody waits for crossing cars, only for space on the next road.
 - 60% of cars drive from Umoja, Kayole, Kasarani or Kibera to town. The rest go anywhere.
 - Matatus have 33 seats, stand 20 seconds at each stage and never switch to another line. If a closure

@@ -9,10 +9,10 @@ from .changes import make_change
 
 LIMIT = 4 * 3600   # stop the day after 4 hours
 ON_TIME = 3600     # a good trip takes at most an hour
-# Closing a street that hardly anyone uses still moves the "within an hour" share, by up to 1 point
-# for cars and 2.4 for passengers, because one car that turns elsewhere changes who queues where.
-# Changes smaller than this mean nothing.
-CHANCE = {"car": 0.015, "passenger": 0.03}
+# Closing a street that hardly anyone uses still moves the "within an hour" share, by up to 1 point for
+# cars and 5.6 for passengers (12 runs), because one car that turns elsewhere changes who queues where,
+# and when the lights change. Changes smaller than this mean nothing.
+CHANCE = {"car": 0.015, "passenger": 0.06}
 
 
 @dataclass(frozen=True)

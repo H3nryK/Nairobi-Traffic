@@ -142,7 +142,7 @@ def test_small_changes_do_not_count():
 
     assert gain({"car": group(0.90, 0.91), "passenger": group(0.40, 0.42)}) == 0
     assert gain({"car": group(0.90, 0.86), "passenger": group(0.40, 0.42)}) == -40   # only the drivers
-    assert gain({"car": group(0.90, 0.86), "passenger": group(0.40, 0.45)}) == 10
+    assert gain({"car": group(0.90, 0.86), "passenger": group(0.40, 0.48)}) == 40
     assert gain({"car": group(0.80, 0.90), "passenger": None}) == 100
 
 
