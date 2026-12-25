@@ -35,8 +35,8 @@ export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement>
       )}
       <p>Averages leave out people who never arrived. “Within an hour” counts them as late, so it is the fairer number.</p>
       <p>
-        Changes under {Math.round(answer.chance * 100)} points can be chance, and passengers jump around most. Shuffle the
-        trips and run again to be sure.
+        Changes under {answer.chance.car * 100} points for drivers and {answer.chance.passenger * 100} for passengers can be
+        chance. Shuffle the trips and run again to be sure.
       </p>
     </section>
   );

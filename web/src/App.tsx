@@ -189,10 +189,10 @@ function Asking({ idea: { what, road, lanes, start, end } }: { idea: Idea }) {
 }
 
 /** The answer in one line. */
-function Outcome({ answer: { title, late } }: { answer: Answer }) {
+function Outcome({ answer: { title, gain } }: { answer: Answer }) {
   return (
     <>
-      <b>{late ? `${Math.abs(late).toLocaleString("en")} ${late > 0 ? "more" : "fewer"} people need over an hour` : "No clear effect"}:</b>{" "}
+      <b>{gain ? `${Math.abs(gain).toLocaleString("en")} ${gain > 0 ? "more" : "fewer"} people arrive within an hour` : "No clear effect"}:</b>{" "}
       {title}
     </>
   );

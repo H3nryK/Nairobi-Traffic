@@ -28,8 +28,8 @@ export type Answer = {
   passenger: Comparison | null; // null without matatus
   wait: Comparison | null;
   matatu: Comparison | null;
-  late: number; // how many more people need over an hour; below zero = fewer; 0 = can be chance
-  chance: number; // smaller changes in `on_time` mean nothing
+  gain: number; // how many more people arrive within an hour; below zero = fewer; 0 = can be chance
+  chance: { car: number; passenger: number }; // smaller changes in `on_time` mean nothing
   used: { normal: number; changed: number }; // vehicles that drove on the road
   stops_missed: number;
   films: Record<DayName, Counts[]>;

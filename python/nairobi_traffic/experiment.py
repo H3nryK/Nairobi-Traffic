@@ -9,9 +9,10 @@ from .changes import make_change
 
 LIMIT = 4 * 3600   # stop the day after 4 hours
 ON_TIME = 3600     # a good trip takes at most an hour
-# Closing a street that hardly anyone uses still moves the "within an hour" share by 1 to 2 points,
-# because one car that turns elsewhere changes who queues where. Smaller changes mean nothing.
-CHANCE = 0.02
+# Closing a street that hardly anyone uses still moves the "within an hour" share, by up to 1 point
+# for cars and 2.4 for passengers, because one car that turns elsewhere changes who queues where.
+# Changes smaller than this mean nothing.
+CHANCE = {"car": 0.015, "passenger": 0.03}
 
 
 @dataclass(frozen=True)
@@ -89,23 +90,32 @@ class Answer:
 
     def summary(self):
         stops = [sum(map(len, day.stages)) for day in (self.normal, self.changed)]
-        everyone = self.everyone()
-        late = everyone["normal"]["on_time"] - everyone["changed"]["on_time"]
+        groups = {group: self.compare(group) for group in CHANCE}
         return {
             "question": asdict(self.question),
             "title": self.change.title,
-            "everyone": everyone,
-            "car": self.compare("car"),
-            "passenger": self.compare("passenger"),
+            "everyone": self.everyone(),
+            **groups,
             "wait": self.compare("wait"),
             "matatu": self.compare("matatu"),
-            # How many more people need over an hour; below zero = fewer. 0 if it can be chance.
-            "late": round(late * everyone["count"]) if abs(late) >= CHANCE else 0,
+            "gain": gain(groups),
             "chance": CHANCE,
             "used": {"normal": self.normal.raw.vehicles_on(self.change.where.tolist()),
                      "changed": self.changed.raw.vehicles_on(self.change.where.tolist())},
             "stops_missed": 1 - stops[1] / stops[0] if stops[0] else 0,
         }
+
+
+def gain(groups):
+    """How many more people arrive within an hour thanks to the change; below zero = fewer.
+    Every group is judged on its own, and only counts if its change is too big to be chance."""
+    total = 0
+    for group, limit in CHANCE.items():
+        x = groups[group]
+        change = x["changed"]["on_time"] - x["normal"]["on_time"] if x else 0
+        if abs(change) >= limit:
+            total += round(change * x["count"])
+    return total
 
 
 def compare(normal, changed):

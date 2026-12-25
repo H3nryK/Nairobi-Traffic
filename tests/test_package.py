@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from nairobi_traffic.changes import make_change
-from nairobi_traffic.experiment import Answer, Question, compare
+from nairobi_traffic.experiment import Answer, Question, compare, gain
 from nairobi_traffic.places import ESTATES, find_place
 from nairobi_traffic.roads import split_name
 
@@ -122,6 +122,16 @@ def test_cars_only(town):
     result = Answer(Question("Street 8", cars=300, people=0), town).summary()
     assert result["passenger"] is None and result["matatu"] is None
     assert result["everyone"] == result["car"]
+
+
+def test_small_changes_do_not_count():
+    def group(before, after, count=1000):
+        return {"count": count, "normal": {"on_time": before}, "changed": {"on_time": after}}
+
+    assert gain({"car": group(0.90, 0.91), "passenger": group(0.40, 0.42)}) == 0
+    assert gain({"car": group(0.90, 0.86), "passenger": group(0.40, 0.42)}) == -40   # only the drivers
+    assert gain({"car": group(0.90, 0.86), "passenger": group(0.40, 0.45)}) == 10
+    assert gain({"car": group(0.80, 0.90), "passenger": None}) == 100
 
 
 def test_people_who_never_arrive_count_as_late():

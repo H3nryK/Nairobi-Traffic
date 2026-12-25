@@ -51,9 +51,9 @@ def ask(args, roads=None, **what):
             print(f"{label:22s}" + "".join(f"{f'{x} -> {y}':>18s}" for x, y in (
                 (minutes(a), minutes(b)), (f"{a['on_time']:.0%}", f"{b['on_time']:.0%}"),
                 (f"{a['never']:,}", f"{b['never']:,}"))))
-    late = answer["late"]
-    print(f"\n{abs(late):,} {'more' if late > 0 else 'fewer'} people need over an hour." if late else
-          "\nNo clear effect: the difference is so small that it can be chance. Try --seed 2, --seed 3...")
+    gain = answer["gain"]
+    print(f"\n{abs(gain):,} {'more' if gain > 0 else 'fewer'} people arrive within an hour." if gain else
+          "\nNo clear effect: the differences are so small that they can be chance. Try --seed 2, --seed 3...")
     print(f"Vehicles that drove on this road: {answer['used']['normal']:,} -> {answer['used']['changed']:,}")
     if answer["matatu"]:
         wait = answer["wait"]
