@@ -6,27 +6,37 @@ road = sys.argv[1] if len(sys.argv) > 1 else "Uhuru Highway"
 cars = int(sys.argv[2]) if len(sys.argv) > 2 else 20_000
 
 m = np.load("nairobi.npz")
+shut = np.char.find(m["name"], road) >= 0
+if not shut.any():
+    sys.exit(f"No road called {road!r} on the map")
+
 rng = np.random.default_rng(1)
 nodes = int(m["nodes"])
 start = rng.integers(0, nodes, cars).tolist()
 end = rng.integers(0, nodes, cars).tolist()
 depart = rng.integers(0, 3600, cars).tolist()   # all leave within 1 hour
 
-def run(closed):
+def timed(label, job, *args):
     t = time.perf_counter()
-    out = nt.simulate(
-        nodes, m["u"].tolist(), m["v"].tolist(), m["length"].tolist(),
-        m["speed"].tolist(), m["lanes"].astype(float).tolist(),
-        closed.tolist(), start, end, depart, 4 * 3600)
-    print(f"  Rust took {time.perf_counter() - t:.1f}s")
-    return np.array(out)
+    out = job(*args)
+    print(f"  {label}: {time.perf_counter() - t:.1f}s")
+    return out
 
-shut = np.char.find(m["name"], road) >= 0
-if not shut.any():
-    sys.exit(f"No road called {road!r} on the map")
+# Rust keeps the map in memory; Python decides what to ask it
+city = timed("Load the city", nt.City, nodes, m["u"].tolist(), m["v"].tolist(),
+             m["length"].tolist(), m["speed"].tolist(), m["lanes"].astype(float).tolist())
 
-print("Normal day"); a = run(np.zeros(len(shut), bool))
-print(f"{road} closed ({shut.sum()} segments)"); b = run(shut)
+print("Normal day")
+normal = timed("Plan routes", city.plan, start, end)
+a = np.array(timed("Drive", city.drive, normal, depart, 4 * 3600))
+
+print(f"{road} closed ({shut.sum()} segments)")
+detour = timed("Plan detours", city.replan, normal, shut.tolist())
+b = np.array(timed("Drive", city.drive, detour, depart, 4 * 3600))
+
 ok = (a >= 0) & (b >= 0)
-print(f"Average trip: {a[ok].mean()/60:.1f} -> {b[ok].mean()/60:.1f} min")
+empty = np.array(normal.empty_road_times())
+print(f"Cars that needed a new route: {detour.searched} of {cars}")
+print(f"Average trip: {a[ok].mean()/60:.1f} -> {b[ok].mean()/60:.1f} min"
+      f" (empty roads: {empty[ok].mean()/60:.1f})")
 print(f"Did not arrive: {(a < 0).sum()} -> {(b < 0).sum()} cars")
