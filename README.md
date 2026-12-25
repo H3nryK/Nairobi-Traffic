@@ -104,12 +104,12 @@ Change in how many of 30,000 people arrive within an hour:
 
 | Idea | People |
 |:--|--:|
-| New road, Kayole to town | **+2,649** |
-| Kasarani Mwiki Road, 1 more lane | **+459 to +883** |
+| New road, Kayole to town | **+3,408 to +3,730** |
+| Kasarani Mwiki Road, 1 more lane | **0 to +725** |
 | Jogoo Road, 1 more lane | no clear effect |
-| Close Jogoo Road | **−482 to −1,543** |
+| Close Jogoo Road | **−210 to −1,276** |
 
-The new road was tried with one set of random trips, the others with three.
+Every idea was tried with three sets of random trips.
 
 > [!TIP]
 > Small differences can be pure chance. Press **Shuffle the trips** and run again before you believe one.
@@ -119,7 +119,32 @@ The new road was tried with one set of random trips, the others with three.
 1. **People** leave the estates for town, spread by the 2019 census. Others drive anywhere.
 2. **Everyone** takes the fastest route. Some drivers look for a way around jams as they go.
 3. **Roads** slow down as they fill, and a full road lets nobody in.
-4. **Matatus** follow their real lines, stop at stages and fill up. Full ones drive past.
+4. **Junctions** make people wait: at a red light, for police who let one side go for minutes, or for
+   the cars already on a roundabout.
+5. **Matatus** follow their real lines, stop at stages and fill up. Full ones drive past.
+
+<details>
+<summary><b>Which traffic lights work?</b></summary>
+
+<br>
+
+Nobody publishes a list, so this one is put together from the news and the map:
+
+- **10 work.** The roads authority KURA said in 2023 that it
+  [keeps lights running](https://kura.go.ke/news/intelligent-transport-systems/13363/) at 20 junctions, on
+  the Western Ring Road, Ngong Road and the Eastern Missing Links. It does not name them, so most of these
+  are a guess, and the other 10 are missing. New lights at 25 junctions are
+  [due in February 2027](https://kura.go.ke/wp-content/uploads/2024/11/press-release-on-NAIROBI-ITS.pdf).
+- **7 are broken, and police direct the cars**, mostly in the city centre. "All the traffic management
+  lights in the City are not working", said a member of the
+  [County Assembly](https://nairobiassembly.go.ke/ncca/wp-content/uploads/hansard/2025/29th-April-2025.pdf)
+  in April 2025.
+- **1 is broken** and everyone just drives.
+
+Do you know better? Change `WORKS`, `POLICE` or `OFF` in the list at the top of
+[`junctions.py`](python/nairobi_traffic/junctions.py), then start `nairobi serve` again.
+
+</details>
 
 <details>
 <summary><b>Where things are</b></summary>
@@ -132,12 +157,14 @@ The new road was tried with one set of random trips, the others with three.
 - `routing` finding the way
 - `traffic` moving everyone
 - `riders` matatu passengers
+- `junctions` waiting at lights and roundabouts
 - `lib` what Python can call
 
 **`python/nairobi_traffic/`** Python, the questions
 
 - `places` estates and census numbers
 - `roads` the map
+- `junctions` the traffic lights, and which ones work
 - `morning` who travels where
 - `changes` closing, widening and building
 - `experiment` before against after
@@ -194,7 +221,9 @@ your guess.
 
 <br>
 
-- There are no traffic lights.
+- Lights change every 90 seconds and police every 4 minutes. Real ones adjust to the traffic, and the time
+  for the police is a guess.
+- At other junctions nobody waits for crossing cars, only for space on the next road.
 - 60% of cars drive from Umoja, Kayole, Kasarani or Kibera to town. The rest go anywhere.
 - Matatus have 33 seats, stand 20 seconds at each stage and never switch to another line. If a closure
   cuts off a line, its passengers go to the nearest stage that is left.
