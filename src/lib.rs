@@ -262,7 +262,7 @@ impl City {
                     let r = &trips.routes[c].as_ref().unwrap().roads;
                     let e = r[step];
                     // Fuller road = slower, never below 10% speed
-                    pos += self.speed[e] * (1.0 - count[e] / self.room[e]).max(0.1);
+                    pos += self.speed[e] * (1.0 - (count[e] - 1.0) / self.room[e]).max(0.1);
                     while step < r.len() && pos >= self.length[r[step]] {
                         pos -= self.length[r[step]];
                         count[r[step]] -= 1.0;
