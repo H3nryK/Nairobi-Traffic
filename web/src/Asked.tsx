@@ -1,4 +1,4 @@
-import type { Answer, Question } from "./api";
+import { type Answer, madeLate, type Question } from "./api";
 
 type Props = { answers: Answer[]; shown: Answer; running: boolean; onAsk: (question: Question) => void };
 
@@ -7,8 +7,7 @@ export const sameTrips = (a: Question, b: Question) =>
 
 /** Roads you closed before with the same trips, worst first, so you can compare them. */
 export function Asked({ answers, shown, running, onAsk }: Props) {
-  const lost = (answer: Answer) => answer.everyone.normal.on_time - answer.everyone.closed.on_time;
-  const comparable = answers.filter((a) => sameTrips(a.question, shown.question)).sort((a, b) => lost(b) - lost(a));
+  const comparable = answers.filter((a) => sameTrips(a.question, shown.question)).sort((a, b) => madeLate(b) - madeLate(a));
   if (comparable.length < 2) return null;
   return (
     <section>
@@ -19,7 +18,7 @@ export function Asked({ answers, shown, running, onAsk }: Props) {
           <li key={answer.id}>
             <button type="button" disabled={running} aria-current={answer.id === shown.id} onClick={() => onAsk(answer.question)}>
               <span>{answer.question.road}</span>
-              <b>{Math.max(0, Math.round(lost(answer) * answer.everyone.count)).toLocaleString("en")}</b>
+              {madeLate(answer) ? <b>{madeLate(answer).toLocaleString("en")}</b> : <small>no clear effect</small>}
             </button>
           </li>
         ))}

@@ -16,13 +16,21 @@ export function RoadField({ road, roadNames, onRoad }: Props) {
     return [...fits.filter(starts), ...fits.filter((name) => !starts(name))].slice(0, 7);
   }, [typed, roadNames]);
 
+  function search(text: string) {
+    setTyped(text);
+    setMarked(0);
+  }
+
   function choose(name: string | undefined) {
     if (name) onRoad(name);
     setTyped(null);
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (typed === null) return;
+    if (typed === null) {
+      if (e.key === "ArrowDown") search("");
+      return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const step = e.key === "ArrowDown" ? 1 : -1;
       setMarked((marked + step + found.length) % Math.max(1, found.length));
@@ -49,8 +57,9 @@ export function RoadField({ road, roadNames, onRoad }: Props) {
         spellCheck={false}
         placeholder="Type a name, or tap the map"
         value={typed ?? road}
-        onFocus={() => (setTyped(""), setMarked(0))}
-        onChange={(e) => (setTyped(e.target.value), setMarked(0))}
+        onFocus={() => search("")}
+        onClick={() => typed === null && search("")}
+        onChange={(e) => search(e.target.value)}
         onBlur={() => setTyped(null)}
         onKeyDown={onKeyDown}
       />

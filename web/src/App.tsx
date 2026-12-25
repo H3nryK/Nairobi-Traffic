@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
-import { type Answer, type DayName, type Film, getAnswer, getRoadAt, getRoadLines, getRoadNames, type Line, type Question } from "./api";
+import { type Answer, type DayName, type Film, getAnswer, getRoadAt, getRoadLines, getRoadNames, type Line, madeLate, type Question } from "./api";
 import { Asked, sameTrips } from "./Asked";
 import { Drawer } from "./Drawer";
 import { Form } from "./Form";
 import { Player } from "./Player";
 import { Results } from "./Results";
-import { SHEET, useMedia } from "./theme";
+import { LOW, SHEET, useMedia } from "./theme";
 import { TrafficMap, type View } from "./TrafficMap";
 
 const NAIROBI: View = { longitude: 36.855, latitude: -1.265, zoom: 11 };
@@ -28,8 +28,11 @@ export function App() {
 
   // On a phone the drawer starts closed, so you see the map first
   const sheet = useMedia(SHEET);
-  const [open, setOpen] = useState(!sheet);
-  useEffect(() => setOpen(!sheet), [sheet]);
+  const low = useMedia(LOW);
+  const phone = sheet || low;
+  const [open, setOpen] = useState(!phone);
+  useEffect(() => setOpen(!phone), [phone]);
+  const results = useRef<HTMLElement>(null);
 
   useEffect(() => {
     getRoadNames().then(setRoadNames, report);
@@ -56,7 +59,7 @@ export function App() {
     setQuestion(asked);
     setRunning(asked);
     setProblem("");
-    if (sheet) setOpen(false); // out of the way, to watch the map
+    if (phone) setOpen(false); // out of the way, to watch the map
     try {
       const [{ answer, films }, road] = await Promise.all([getAnswer(asked), getRoadLines(asked.road)]);
       setShown({ answer, films, road });
@@ -76,6 +79,11 @@ export function App() {
 
   const last = shown?.answer.question;
   const upToDate = !!last && last.road === question.road && sameTrips(last, question);
+  // Opening the drawer on a phone when there is an answer: go straight to it
+  useEffect(() => {
+    if (open && phone && upToDate) results.current?.scrollIntoView();
+  }, [open, phone, upToDate]);
+
   const runButton = (
     <button type="button" className="main" disabled={!!running || upToDate || roadNames.length === 0} onClick={() => run(question)}>
       {running ? <Stopwatch /> : upToDate ? "Up to date" : "Run"}
@@ -96,7 +104,7 @@ export function App() {
   };
   return (
     <div className="page" data-drawer={open ? "open" : "closed"}>
-      <Drawer open={open} onOpen={setOpen} sheet={sheet} headline={headline} action={runButton}>
+      <Drawer open={open} onOpen={setOpen} sheet={sheet} headline={headline} action={!upToDate && runButton}>
         <Form question={question} roadNames={roadNames} running={!!running} onChange={setQuestion} />
         {runButton}
         {!upToDate && (
@@ -107,7 +115,7 @@ export function App() {
           </p>
         )}
         {problem && <p role="alert">{problem}</p>}
-        {shown && <Results answer={shown.answer} />}
+        {shown && <Results answer={shown.answer} ref={results} />}
         {shown && <Asked answers={answers} shown={shown.answer} running={!!running} onAsk={run} />}
       </Drawer>
       <main>
@@ -135,12 +143,12 @@ export function App() {
 }
 
 /** The answer in one line. */
-function Outcome({ answer: { question, everyone } }: { answer: Answer }) {
-  const late = Math.round((everyone.normal.on_time - everyone.closed.on_time) * everyone.count);
+function Outcome({ answer }: { answer: Answer }) {
+  const late = madeLate(answer);
   return (
     <>
-      <b>{question.road} closed:</b>{" "}
-      {late > 0 ? `${late.toLocaleString("en")} more people need over an hour` : "just as many people make it within an hour"}
+      <b>{answer.question.road} closed:</b>{" "}
+      {late ? `${late.toLocaleString("en")} more people need over an hour` : "no clear effect on the city"}
     </>
   );
 }

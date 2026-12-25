@@ -22,11 +22,18 @@ export type Answer = {
   matatu: Comparison | null;
   rerouted: number;
   stops_missed: number;
+  chance: number; // smaller changes in `on_time` mean nothing
   films: Record<DayName, Counts[]>;
 };
 
 /** A film ready to show: the dots of picture `i` start at dot `begins[i]`. */
 export type Film = { counts: Counts[]; begins: number[]; dots: Float32Array };
+
+/** How many more people need over an hour because of the closure. 0 if it can be chance. */
+export function madeLate({ everyone, chance }: Answer): number {
+  const change = everyone.normal.on_time - everyone.closed.on_time;
+  return change < chance ? 0 : Math.round(change * everyone.count);
+}
 
 async function ask(path: string, options?: RequestInit): Promise<Response> {
   let reply: Response;

@@ -25,6 +25,9 @@ export type Theme = (typeof THEMES)[keyof typeof THEMES];
 /** Screens where the drawer is a sheet at the bottom. styles.css has the same rule. */
 export const SHEET = "(max-width: 900px) and (orientation: portrait)";
 
+/** Low screens, such as a phone on its side. */
+export const LOW = "(max-height: 480px)";
+
 /** Is this true about the screen? Follows changes, such as turning a phone. */
 export function useMedia(query: string): boolean {
   const watch = useCallback(

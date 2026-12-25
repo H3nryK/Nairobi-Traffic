@@ -31,6 +31,9 @@ def run(args):
         wait = answer["wait"]
         print(f"{answer['matatu']['count']} matatus ran. The closure cuts off {answer['stops_missed']:.0%} of their stops, "
               f"and the wait at the stage goes from {minutes(wait['normal'])} to {minutes(wait['closed'])} minutes.")
+    a, b = answer["everyone"]["normal"]["on_time"], answer["everyone"]["closed"]["on_time"]
+    if abs(a - b) < answer["chance"]:
+        print("The difference is so small that it can be chance. Try a few seeds: --seed 2, --seed 3...")
 
 
 def minutes(day):

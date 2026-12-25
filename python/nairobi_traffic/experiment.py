@@ -8,6 +8,9 @@ from . import film, morning
 
 LIMIT = 4 * 3600   # stop the day after 4 hours
 ON_TIME = 3600     # a good trip takes at most an hour
+# Closing a street that hardly anyone uses still moves the "within an hour" share by 1 to 2 points,
+# because one car that turns elsewhere changes who queues where. Smaller changes mean nothing.
+CHANCE = 0.02
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,7 @@ class Answer:
             "rerouted": self.shut.trips.searched,
             "stops_missed": 1 - stops[1] / stops[0] if stops[0] else 0,
             "closed_roads": int(self.closed.sum()),
+            "chance": CHANCE,
         }
 
 

@@ -1,12 +1,13 @@
+import type { Ref } from "react";
 import type { Answer, Comparison, Day } from "./api";
 
 const minutes = (day: Day) => (day.minutes === null ? "–" : day.minutes.toFixed(1));
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-export function Results({ answer }: { answer: Answer }) {
+export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement> }) {
   const { question, matatu, wait } = answer;
   return (
-    <section aria-label="Results">
+    <section aria-label="Results" ref={ref}>
       <h2>{question.road}: open → closed</h2>
       <table>
         <thead>
@@ -31,6 +32,10 @@ export function Results({ answer }: { answer: Answer }) {
         </p>
       )}
       <p>Averages leave out people who never arrived. “Within an hour” counts them as late, so it is the fairer number.</p>
+      <p>
+        Changes under {Math.round(answer.chance * 100)} points can be chance, and passengers jump around most. Shuffle the
+        trips and run again to be sure.
+      </p>
     </section>
   );
 }

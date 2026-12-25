@@ -29,7 +29,7 @@ input[type="range"] { width: 100%; min-height: 24px; margin: 0; accent-color: va
 :focus-visible { outline: 2px solid var(--flowing); outline-offset: 2px; }
 
 /* ---- The page: the drawer beside the maps, or as a slim bar above them when it is closed ---- */
-.page { display: grid; grid-template: minmax(0, 1fr) / clamp(290px, 27vw, 370px) minmax(0, 1fr); height: 100dvh; }
+.page { display: grid; grid-template: minmax(0, 1fr) / clamp(320px, 27vw, 370px) minmax(0, 1fr); height: 100dvh; }
 .page[data-drawer="closed"] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 main { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 0; }
 
@@ -42,9 +42,10 @@ main { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-heig
 .drawer[data-open="true"] .toggle svg { rotate: -90deg; }
 .drawer[data-open="false"] .toggle svg { rotate: 180deg; }
 .headline { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.body { padding: 6px 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.body { container-type: inline-size; padding: 6px 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
 .drawer[data-open="false"] .body { display: none; }
-.body > .main { width: 100%; min-height: 42px; margin-bottom: 8px; }
+.body > .main { position: sticky; z-index: 2; bottom: 0; width: 100%; min-height: 42px; margin-bottom: 8px; box-shadow: 0 0 0 4px var(--surface); }   /* always in reach */
+.body > .main:disabled { opacity: 1; color: var(--ink2); background: var(--page); border-color: var(--line); }
 .hint { font-size: 13px; }
 
 .form { display: grid; gap: 14px; margin-bottom: 14px; }
@@ -64,16 +65,21 @@ thead th { font-weight: 400; color: var(--ink2); }
 tbody th { font-weight: 400; }
 tbody td { white-space: nowrap; }
 section p { font-size: 13px; }
+@container (max-width: 305px) {
+  tbody td { white-space: normal; }   /* "40.5 →" above "43.2" */
+}
 .asked { margin: 0; padding: 0; list-style: none; }
 .asked button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: none; border-color: transparent; font-variant-numeric: tabular-nums; }
 .asked button[aria-current="true"] { background: var(--page); }
+.asked small { color: var(--ink2); }
+section { scroll-margin-top: 8px; }
 
 /* ---- The maps: side by side when there is room, otherwise one above the other ---- */
-.maps { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.maps { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; min-height: 0; }
 figure { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 6px 12px; }
 figcaption span { color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
-.map { flex: 1; min-height: 0; }
+.map { flex: 1; min-height: 0; isolation: isolate; }   /* keeps the map's own buttons under the drawer */
 
 .player { display: flex; align-items: center; gap: 12px; }
 .player button { min-width: 76px; }
@@ -81,7 +87,9 @@ figcaption span { color: var(--ink2); font-size: 14px; font-variant-numeric: tab
 .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; color: var(--ink2); font-size: 14px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .key span { display: inline-flex; align-items: center; gap: 6px; }
-.key small { font-size: inherit; }
+.key small { margin-left: -2px; font-size: inherit; }
+.key small::before { content: "("; }
+.key small::after { content: ")"; }
 .key i { width: 10px; height: 10px; border-radius: 50%; }
 .key .flowing { background: var(--flowing); }
 .key .slow { background: var(--slow); }
@@ -114,8 +122,11 @@ figcaption span { color: var(--ink2); font-size: 14px; font-variant-numeric: tab
 }
 /* Low screens, such as a phone on its side: leave the room to the maps */
 @media (max-height: 480px) {
+  :root { --bar: 48px; }
+  .bar { padding-block: 0; }
   .under { display: none; }
   main { padding: 6px; gap: 6px; }
+  figcaption { padding-block: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drawer, .toggle svg { transition: none; }
