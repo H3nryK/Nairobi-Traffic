@@ -31,15 +31,21 @@ def near(lon, lat, radius):                        # junctions within `radius` k
     return np.flatnonzero(km < radius)
 
 town = near(36.822, -1.286, 2)
-umoja = near(36.890, -1.284, 1.5)
-kayole = near(36.911, -1.273, 1.5)
-kasarani = near(36.918, -1.228, 1.5)
-kibera = near(36.775, -1.306, 1.5)
-homes = np.unique(np.concatenate([umoja, kayole, kasarani, kibera]))
+
+# Cars owned in each estate: households x share that own a car (2019 census, KNBS volumes II and IV)
+estates = [
+    (near(36.890, -1.284, 1.5), 43_458 * 0.115),                    # Umoja
+    (near(36.911, -1.273, 1.5), 40_194 * 0.115 + 23_662 * 0.106),   # Kayole + Kayole North
+    (near(36.918, -1.228, 1.5), 66_607 * 0.119),                    # Kasarani + Mwiki
+    (near(36.775, -1.306, 1.5), 39_593 * 0.094),                    # Kibera
+]
+weight = np.zeros(nodes)                           # how likely a commuter starts at each junction
+for place, owned in estates:
+    weight[place] += owned / len(place)
 start = rng.integers(0, nodes, cars)
 end = rng.integers(0, nodes, cars)
 commuter = rng.random(cars) < 0.6                  # 60% drive from an estate to town
-start[commuter] = rng.choice(homes, commuter.sum())
+start[commuter] = rng.choice(nodes, commuter.sum(), p=weight / weight.sum())
 end[commuter] = rng.choice(town, commuter.sum())
 start, end = start.tolist(), end.tolist()
 depart = rng.integers(0, 3600, cars).tolist()
