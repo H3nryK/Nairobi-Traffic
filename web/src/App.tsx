@@ -10,6 +10,7 @@ import { SHEET, useMedia } from "./theme";
 import { TrafficMap, type View } from "./TrafficMap";
 
 const NAIROBI: View = { longitude: 36.855, latitude: -1.265, zoom: 11 };
+const NOTHING: Line[] = [];
 type Shown = { answer: Answer; films: Record<DayName, Film>; road: Line[] };
 
 export function App() {
@@ -90,8 +91,8 @@ export function App() {
   const pictures = shown ? Math.max(shown.films.normal.counts.length, shown.films.closed.counts.length) : 0;
   const shared = {
     view, picture, onView: setView, onPick: pick,
-    chosen: last?.road === question.road ? [] : chosen, // no need to mark a road that is already drawn
-    road: shown?.road ?? [],
+    chosen: last?.road === question.road ? NOTHING : chosen, // no need to mark a road that is already drawn
+    road: shown?.road ?? NOTHING,
   };
   return (
     <div className="page" data-drawer={open ? "open" : "closed"}>

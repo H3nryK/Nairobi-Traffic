@@ -3,7 +3,7 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 import { setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { Ref } from "react";
+import { type Ref, useMemo } from "react";
 import { Layer, Map, type MapRef, Source, useControl, type ViewState } from "react-map-gl/maplibre";
 import type { Film, Line } from "./api";
 import { useMedia, useTheme } from "./theme";
@@ -80,8 +80,10 @@ function Counting({ counts: [flowing, slow, jammed, matatus] }: { counts: Film["
 }
 
 function Road({ id, lines, paint }: { id: string; lines: Line[]; paint: object }) {
+  // The same object as long as the road is the same: a new one makes the map draw all streets again
+  const data = useMemo(() => ({ type: "MultiLineString" as const, coordinates: lines }), [lines]);
   return (
-    <Source type="geojson" data={{ type: "MultiLineString", coordinates: lines }}>
+    <Source type="geojson" data={data}>
       <Layer id={id} type="line" layout={{ "line-join": "round" }} paint={paint} />
     </Source>
   );
