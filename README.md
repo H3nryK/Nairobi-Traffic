@@ -105,15 +105,21 @@ Change in how many of 30,000 people arrive within an hour:
 
 | Idea | People |
 |:--|--:|
-| New road, Kayole to town | **+3,408 to +3,730** |
-| Kasarani Mwiki Road, 1 more lane | **0 to +725** |
+| New road, Kayole to town | **+2,977 to +3,592** |
+| Kasarani Mwiki Road, 1 more lane | **0 to +884** |
 | Jogoo Road, 1 more lane | no clear effect |
-| Close Jogoo Road | **−210 to −1,276** |
+| Fix the 8 broken traffic lights | no clear effect |
+| Close Jogoo Road | **−926 to −1,226** |
 
 Every idea was tried with three sets of random trips.
 
+**Why don't the lights help more?** They do, but only where they are. On one morning, waiting at those 8
+junctions fell by almost 90%. But that was just 4% of all the waiting in the city: most cars stood still
+further east, on their way into town.
+
 > [!TIP]
-> Small differences can be pure chance. Press **Shuffle the trips** and run again before you believe one.
+> Small differences can be pure chance: closing a street that nobody uses already moves the matatu
+> passengers by up to 6 points. Press **Shuffle the trips** and run again before you believe one.
 
 ## How it works
 
