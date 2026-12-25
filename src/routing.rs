@@ -23,7 +23,7 @@ pub struct Trips {
     pub via: Arc<Vec<Vec<usize>>>,
     pub closed: Vec<bool>,
     pub routes: Vec<Option<Arc<Route>>>,
-    /// How many vehicles had to be searched for, rather than reusing a known route.
+    /// How many vehicles could not simply keep a known route.
     pub searched: usize,
 }
 
@@ -144,5 +144,24 @@ impl City {
         for (&c, r) in todo.iter().zip(found) { routes[c] = r; }
         Trips { start: trips.start.clone(), end: trips.end.clone(), via: trips.via.clone(),
                 closed, routes, searched: todo.len() }
+    }
+
+    /// This city has the same roads as the one `trips` was planned in, plus new ones at the end of
+    /// the list. Only vehicles that get there faster by a new road change their route.
+    pub fn improve_all(&self, trips: &Trips) -> Trips {
+        let mut closed = trips.closed.clone();
+        closed.resize(self.u.len(), false);
+        let faster: Vec<_> = (0..trips.routes.len()).into_par_iter()
+            .map_init(|| Search::new(self.out.len()), |search, c| {
+                let (s, t, via) = (trips.start[c], trips.end[c], &trips.via[c]);
+                let limit = trips.routes[c].as_ref().map_or(Some(FAR), |r| r.millis.checked_sub(1))?;
+                if via.is_empty() { return self.route(search, &closed, &self.cost, s, t, limit); }
+                self.journey(search, &closed, s, via, t).filter(|r| r.millis <= limit)
+            })
+            .collect();
+        let searched = faster.iter().flatten().count();
+        let routes = faster.into_iter().zip(&trips.routes).map(|(new, old)| new.or(old.clone())).collect();
+        Trips { start: trips.start.clone(), end: trips.end.clone(), via: trips.via.clone(),
+                closed, routes, searched }
     }
 }

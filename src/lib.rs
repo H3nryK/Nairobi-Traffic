@@ -55,6 +55,15 @@ impl City {
         Ok(py.detach(|| self.replan_all(trips, closed)))
     }
 
+    /// The routes on this map, for trips planned on the same map before it got new roads. New roads
+    /// must come last in the lists of this City. Only vehicles that a new road helps will change.
+    fn improve(&self, py: Python<'_>, trips: &Trips) -> PyResult<Trips> {
+        if trips.closed.len() > self.u.len() || trips.routes.iter().flatten().flat_map(|r| &r.roads).any(|&e| e >= self.u.len()) {
+            return wrong("these trips belong to another map");
+        }
+        Ok(py.detach(|| self.improve_all(trips)))
+    }
+
     /// The junctions where each vehicle picks people up, its first stage included. Empty for cars.
     fn stages_served(&self, trips: &Trips) -> Vec<Vec<usize>> {
         trips.routes.iter().zip(trips.via.iter()).map(|(route, via)| match route {
@@ -97,7 +106,7 @@ impl City {
 
 #[pymethods]
 impl Trips {
-    /// How many vehicles had to be searched for, rather than reusing a known route.
+    /// How many vehicles could not simply keep a known route.
     #[getter]
     fn searched(&self) -> usize {
         self.searched
@@ -126,6 +135,15 @@ impl Riders {
 
 #[pymethods]
 impl Day {
+    /// How many vehicles drove on at least one of the chosen roads (one True/False per road).
+    fn vehicles_on(&self, chosen: Vec<bool>) -> usize {
+        let mut seen = vec![false; self.trip_times.len()];
+        for &(vehicle, road) in &self.visits {
+            if chosen.get(road as usize) == Some(&true) { seen[vehicle as usize] = true; }
+        }
+        seen.into_iter().filter(|&s| s).count()
+    }
+
     /// The film as raw numbers: sizes, road, along, pace, vehicle (see `nairobi_traffic.film`).
     #[allow(clippy::type_complexity)]
     fn film_bytes<'py>(&self, py: Python<'py>) -> [Bound<'py, PyBytes>; 5] {

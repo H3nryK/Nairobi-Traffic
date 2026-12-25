@@ -7,9 +7,11 @@ import osmnx as ox
 from ..places import DATA
 
 
-def lanes(x):
+def lanes(x, oneway):
+    """Lanes in one direction. OpenStreetMap counts both directions of a two-way street together."""
     m = re.search(r"\d+", str(x))
-    return max(1, int(m.group())) if m else 1
+    total = int(m.group()) if m else 1
+    return max(1, total if oneway else total // 2)
 
 
 def main():
@@ -36,7 +38,7 @@ def main():
         v=[ids[x] for x in e.v],
         length=e["length"].to_numpy(float),     # e.length would be in degrees!
         speed=e.speed_kph.to_numpy(float) / 3.6,
-        lanes=[lanes(x) for x in e.lanes] if has_lanes else [1] * len(e),
+        lanes=[lanes(x, one) for x, one in zip(e.lanes, e.oneway)] if has_lanes else [1] * len(e),
         name=np.array([str(x) for x in e.name]),
         shape=np.concatenate(shapes),           # all points of all roads in one long list...
         shape_at=np.cumsum([0] + [len(s) for s in shapes]),   # ...road i has shape_at[i] to shape_at[i + 1]

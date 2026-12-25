@@ -18,16 +18,28 @@ def test_finding_a_road(page, town):
     spot = town.point_on(np.array([0]), np.array([0.5]))[0]
     assert page.get("/api/road-at", params={"lon": spot[0], "lat": spot[1]}).json() == {"road": town.name[0]}
     assert len(page.get("/api/road", params={"name": "Street 8"}).json()["lines"]) == 68
-    assert page.get("/api/road", params={"name": "Broadway"}).status_code == 404
+    assert page.get("/api/road", params={"name": "Broadway"}).status_code == 400
 
 
 def test_answer_and_films(page):
     answer = page.post("/api/answer", json=ASK).json()
     assert answer["car"]["count"] == 500
-    for day in ("normal", "closed"):
+    for day in ("normal", "changed"):
         film = page.get("/api/film", params={"id": answer["id"], "day": day})
         assert len(film.content) == np.sum(answer["films"][day]) * 8   # two 4-byte numbers per dot
     assert page.post("/api/answer", json=ASK).json() == answer
+
+
+def test_building_a_road(page):
+    ends = [page.get("/api/junction-at", params={"lon": lon, "lat": -1.284}).json() for lon in (36.89, 36.822)]
+    assert ends[0]["road"]
+    assert page.get("/api/junction-at", params={"lon": 36.5, "lat": -1}).json() is None
+    question = {**ASK, "what": "build", "road": "", "lanes": 2,
+                "start": [ends[0]["lon"], ends[0]["lat"]], "end": [ends[1]["lon"], ends[1]["lat"]]}
+    answer = page.post("/api/answer", json=question).json()
+    assert answer["lines"][0] == [[round(x, 6) for x in question["start"]], [round(x, 6) for x in question["end"]]]
+    assert answer["used"]["changed"] > answer["used"]["normal"] == 0
+    assert page.get("/api/film", params={"id": answer["id"], "day": "changed"}).status_code == 200
 
 
 def test_only_a_few_answers_are_kept(page):
@@ -38,5 +50,8 @@ def test_only_a_few_answers_are_kept(page):
 
 
 def test_bad_questions_are_refused(page):
-    assert page.post("/api/answer", json={**ASK, "road": "Broadway"}).status_code == 404
+    assert page.post("/api/answer", json={**ASK, "road": "Broadway"}).status_code == 400
+    assert page.post("/api/answer", json={**ASK, "what": "build"}).status_code == 400
+    assert page.post("/api/answer", json={**ASK, "what": "paint"}).status_code == 422
+    assert page.post("/api/answer", json={**ASK, "lanes": 50}).status_code == 422
     assert page.post("/api/answer", json={**ASK, "cars": 10_000_000}).status_code == 422

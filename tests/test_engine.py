@@ -103,8 +103,45 @@ def test_matatu_takes_a_shortcut_around_a_jam_but_keeps_its_stages():
     assert min(trips[True].arrived) > 0   # both passengers were picked up
 
 
+# LINE with a fast new road from 0 to 3 (5 seconds)
+SHORTCUT = roads((0, 1, 100, 10), (1, 2, 100, 10), (2, 3, 100, 10), (1, 4, 200, 10), (4, 2, 200, 10), (3, 0, 500, 10),
+                 (0, 3, 100, 20))
+
+
+def test_new_road_is_only_for_those_it_helps():
+    better = SHORTCUT.improve(LINE.plan([0, 1, 4], [3, 3, 3]))
+    assert better.searched == 1
+    day = SHORTCUT.drive(better, [0, 0, 0], 999)
+    assert day.trip_times == [5, 20, 30]
+    assert day.vehicles_on([False] * 6 + [True]) == 1
+    assert day.vehicles_on([False, True] + [False] * 5) == 1   # road 1 -> 2, only the second car
+
+
+def test_new_road_that_is_not_faster_changes_nothing():
+    same = roads((0, 1, 100, 10), (1, 2, 100, 10), (2, 3, 100, 10), (1, 4, 200, 10), (4, 2, 200, 10), (3, 0, 500, 10),
+                 (0, 3, 300, 10))
+    assert same.improve(LINE.plan([0], [3])).searched == 0
+
+
+def test_matatu_keeps_its_stages_when_there_is_a_new_road():
+    better = SHORTCUT.improve(LINE.plan([0, 2], [3, 3], [[1], [0]]))
+    assert SHORTCUT.stages_served(better) == [[0, 1], [2, 0]]
+    assert better.searched == 1   # only the second one: from stage 0 to the end
+
+
+def test_more_lanes_means_less_slowing_down():
+    cars = 12
+    one = City(3, [0, 1, 2], [1, 2, 0], [100.0] * 3, [10.0] * 3, [1.0] * 3)
+    two = City(3, [0, 1, 2], [1, 2, 0], [100.0] * 3, [10.0] * 3, [2.0] * 3)
+    plan = one.plan([0] * cars, [2] * cars)
+    slow, fast = (max(city.drive(plan, [0] * cars, 999).trip_times) for city in (one, two))
+    assert 20 < fast < slow
+
+
 def test_wrong_input_is_refused():
     with pytest.raises(ValueError):
         LINE.plan([0], [99])
     with pytest.raises(ValueError):
         LINE.drive(LINE.plan([0], [3]), [0, 0], 999)
+    with pytest.raises(ValueError):
+        LINE.improve(SHORTCUT.plan([0], [3]))

@@ -1,10 +1,11 @@
-"""The "what if": one normal morning, and the same morning with a road closed."""
+"""The "what if": one normal morning, and the same morning after something changed in the city."""
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 
 import numpy as np
 
 from . import film, morning
+from .changes import make_change
 
 LIMIT = 4 * 3600   # stop the day after 4 hours
 ON_TIME = 3600     # a good trip takes at most an hour
@@ -20,6 +21,14 @@ class Question:
     people: int = 10_000   # matatu passengers; 0 = no matatus either
     smart: int = 50        # % of car drivers who avoid jams
     seed: int = 1          # another number = other random trips
+    what: str = "close"    # "close" or "widen" the road, or "build" a new one
+    lanes: int = 1         # in each direction: the extra ones to widen, or those of the new road
+    start: tuple = None    # where a new road begins and ends, as (longitude, latitude)
+    end: tuple = None
+
+    def same_trips(self, other):
+        """Do the same people travel at the same time? Then the normal day is the same too."""
+        return all(getattr(self, x) == getattr(other, x) for x in ("cars", "people", "smart", "seed"))
 
 
 class OneDay:
@@ -36,6 +45,7 @@ class OneDay:
             self.at_stage = np.empty(0)
         day = roads.city.drive(trips, vehicles.depart, LIMIT, vehicles.smart,
                                riders=riders, film_every=film_every)
+        self.raw = day
         self.film = film.develop(roads, day, cars) if film_every else None
         times = np.array(day.trip_times)
         self.car, self.matatu = times[:cars], times[cars:]
@@ -50,59 +60,62 @@ class Answer:
     reuses the normal day, which halves the work."""
 
     def __init__(self, question, roads, film_every=0, earlier=None):
-        self.question, self.roads = question, roads
-        self.closed = roads.called(question.road)
-        if earlier and replace(earlier.question, road=question.road) == question:
+        self.question = question
+        self.change = make_change(roads, question)
+
+        def changed_day(plan):
+            return OneDay(self.change.roads, self.vehicles, self.people, self.change.replan(plan), film_every)
+
+        if earlier and question.same_trips(earlier.question):
             self.vehicles, self.people, self.normal = earlier.vehicles, earlier.people, earlier.normal
-            self.shut = self.close(film_every)
+            self.changed = changed_day(self.normal.trips)
             return
-        self.vehicles = morning.drivers(roads, question.cars, question.seed, question.smart)
+        self.vehicles = v = morning.drivers(roads, question.cars, question.seed, question.smart)
         self.people = morning.passengers(roads, question.people, question.seed)
-        morning.add_matatus(roads, self.vehicles, self.people)
-        v = self.vehicles
+        morning.add_matatus(roads, v, self.people)
         plan = roads.city.plan(v.start, v.end, v.via)
         # Rust lets go of Python while it drives, so both days can run at the same time
         with ThreadPoolExecutor(2) as pool:
             normal = pool.submit(OneDay, roads, v, self.people, plan, film_every)
-            shut = pool.submit(self.close, film_every, plan)
-            self.normal, self.shut = normal.result(), shut.result()
-
-    def close(self, film_every, plan=None):
-        """The same trips with the road closed."""
-        detour = self.roads.city.replan(plan or self.normal.trips, self.closed.tolist())
-        return OneDay(self.roads, self.vehicles, self.people, detour, film_every)
+            changed = pool.submit(changed_day, plan)
+            self.normal, self.changed = normal.result(), changed.result()
 
     def compare(self, what):
-        return compare(getattr(self.normal, what), getattr(self.shut, what))
+        return compare(getattr(self.normal, what), getattr(self.changed, what))
 
     def everyone(self):
         """Per person instead of per vehicle: one person in each car, plus all passengers."""
-        return compare(*(np.concatenate([day.car, day.passenger]) for day in (self.normal, self.shut)))
+        return compare(*(np.concatenate([day.car, day.passenger]) for day in (self.normal, self.changed)))
 
     def summary(self):
-        stops = [sum(map(len, day.stages)) for day in (self.normal, self.shut)]
+        stops = [sum(map(len, day.stages)) for day in (self.normal, self.changed)]
+        everyone = self.everyone()
+        late = everyone["normal"]["on_time"] - everyone["changed"]["on_time"]
         return {
             "question": asdict(self.question),
-            "everyone": self.everyone(),
+            "title": self.change.title,
+            "everyone": everyone,
             "car": self.compare("car"),
             "passenger": self.compare("passenger"),
             "wait": self.compare("wait"),
             "matatu": self.compare("matatu"),
-            "rerouted": self.shut.trips.searched,
-            "stops_missed": 1 - stops[1] / stops[0] if stops[0] else 0,
-            "closed_roads": int(self.closed.sum()),
+            # How many more people need over an hour; below zero = fewer. 0 if it can be chance.
+            "late": round(late * everyone["count"]) if abs(late) >= CHANCE else 0,
             "chance": CHANCE,
+            "used": {"normal": self.normal.raw.vehicles_on(self.change.where.tolist()),
+                     "changed": self.changed.raw.vehicles_on(self.change.where.tolist())},
+            "stops_missed": 1 - stops[1] / stops[0] if stops[0] else 0,
         }
 
 
-def compare(normal, closed):
+def compare(normal, changed):
     """The same trips on both days. The averages are in minutes and can only use people who arrived
     on both days, so look at "on time" too: there, everyone who never arrived counts as late."""
     if len(normal) == 0:
         return None
-    both = (normal >= 0) & (closed >= 0)
+    both = (normal >= 0) & (changed >= 0)
     result = {"count": len(normal)}
-    for name, times in (("normal", normal), ("closed", closed)):
+    for name, times in (("normal", normal), ("changed", changed)):
         result[name] = {
             "minutes": float(times[both].mean() / 60) if both.any() else None,
             "on_time": float(((times >= 0) & (times <= ON_TIME)).mean()),

@@ -4,23 +4,30 @@ import webbrowser
 from collections import OrderedDict
 from dataclasses import astuple
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .changes import make_change
 from .experiment import Answer, Question
 from .film import EVERY
 from .roads import RoadMap
 
 PAGE = Path(__file__).resolve().parents[2] / "web" / "dist"
+DAYS = ("normal", "changed")
 KEEP = 4   # finished answers to remember; each holds about 20 MB of film
 
 
 class Ask(BaseModel):
     """What the page may ask, with limits a normal computer can handle."""
-    road: str = Field(min_length=1, max_length=200)
+    what: Literal["close", "widen", "build"] = "close"
+    road: str = Field("", max_length=200)
+    lanes: int = Field(1, ge=1, le=4)
+    start: tuple[float, float] | None = None
+    end: tuple[float, float] | None = None
     cars: int = Field(20_000, ge=100, le=60_000)
     people: int = Field(10_000, ge=0, le=40_000)
     smart: int = Field(50, ge=0, le=100)
@@ -44,13 +51,19 @@ def make_app(roads):
     @app.get("/api/road")
     def road_shape(name: str):
         """The lines of one road, to draw on the map."""
-        return {"road": name, "lines": roads.lines(find(name))}
+        return {"road": name, "lines": roads.lines(check(roads.called, name))}
+
+    @app.get("/api/junction-at")
+    def junction_at(lon: float, lat: float, within: float = 500):
+        """Where a new road would join the others, if someone points here. None if nowhere near."""
+        n = roads.junction_at(lon, lat, min(within, 1500))
+        return n if n is None else {"lon": roads.x[n], "lat": roads.y[n], "road": roads.name_at(roads.x[n], roads.y[n], 300)}
 
     @app.post("/api/answer")
     def answer(ask: Ask):
         """Simulate both days. Takes about half a minute, less for a question on the same trips."""
-        find(ask.road)
         question = Question(**ask.model_dump())
+        check(make_change, roads, question)   # say so now if it makes no sense, not after the wait
         key = "-".join(map(str, astuple(question)))
         with busy:
             if key not in answers:
@@ -61,22 +74,23 @@ def make_app(roads):
             answers.move_to_end(key)
             done = answers[key]
         return {"id": key, "every": EVERY, **done.summary(),
-                "films": {"normal": done.normal.film.counts.tolist(), "closed": done.shut.film.counts.tolist()}}
+                "lines": done.change.roads.lines(done.change.where),
+                "films": {day: getattr(done, day).film.counts.tolist() for day in DAYS}}
 
     @app.get("/api/film")
     def film(id: str, day: str):
         """The dots of one day, as raw numbers: longitude, latitude, longitude, latitude..."""
-        if id not in answers or day not in ("normal", "closed"):
+        if id not in answers or day not in DAYS:
             raise HTTPException(404, "That film is gone. Run the question again.")
-        done = answers[id]
-        dots = (done.normal if day == "normal" else done.shut).film.dots
+        dots = getattr(answers[id], day).film.dots
         return Response(dots.astype("<f4").tobytes(), media_type="application/octet-stream")
 
-    def find(name):
+    def check(work, *asked):
+        """Turns a question that makes no sense into an answer the page can show."""
         try:
-            return roads.called(name)
+            return work(*asked)
         except ValueError as problem:
-            raise HTTPException(404, str(problem))
+            raise HTTPException(400, str(problem))
 
     if PAGE.exists():
         app.mount("/", StaticFiles(directory=PAGE, html=True))

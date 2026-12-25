@@ -63,6 +63,8 @@ pub struct Day {
     #[pyo3(get)]
     pub arrived: Vec<f64>,
     pub film: Film,
+    /// Every road that every vehicle drove onto, as (vehicle, road).
+    pub visits: Vec<(u32, u32)>,
 }
 
 /// Full roads can wait for each other in a ring (A for B, B for C, C for A), and then
@@ -132,7 +134,7 @@ impl City {
     /// The front cars of a ring of full roads all roll forward together,
     /// so every road in it loses one car and gains one.
     fn free_rings(&self, rings: &mut Rings, active: &mut [Car], routes: &Routes, count: &[f64],
-                  leave_at: &mut [usize], now: usize) {
+                  leave_at: &mut [usize], visits: &mut Vec<(u32, u32)>, now: usize) {
         let Rings { front, walk } = rings;
         let mut blocked = Vec::new();
         let next_road = |car: Car| routes[car.id].as_ref().unwrap().roads.get(car.step + 1).copied();
@@ -161,6 +163,7 @@ impl City {
             }
         }
         for i in moving {
+            visits.push((active[i].id as u32, next_road(active[i]).unwrap() as u32));
             active[i].step += 1;
             active[i].pos = 0.0;
             leave_at[active[i].id] = 0;
@@ -199,6 +202,7 @@ impl City {
         let mut rings = Rings { front: vec![NO_ROAD; roads], walk: vec![NO_ROAD; roads] };
         let mut boarding = Boarding::new(orders.riders, vehicles);
         let mut film = Film::default();
+        let mut visits = Vec::new();
         let mut home: Vec<usize> = Vec::new(); // cars waiting to pull out
         // On the road. First the cars waiting for space on their next road, longest wait first,
         // so queues are first come, first served. Then the ones that are moving.
@@ -214,6 +218,7 @@ impl City {
                 if !trips.via[c].is_empty() { boarding.stop(c, self.u[e], now); }
                 if !self.has_space(e, &count) { return true; }
                 count[e] += 1.0;
+                visits.push((c as u32, e as u32));
                 active.push(Car { id: c, step: 0, pos: 0.0 });
                 false
             });
@@ -246,7 +251,10 @@ impl City {
                     count[r[step]] -= 1.0;
                     step += 1;
                     leave_at[c] = 0;
-                    if let Some(&n) = next { count[n] += 1.0; }
+                    if let Some(&n) = next {
+                        count[n] += 1.0;
+                        visits.push((c as u32, n as u32));
+                    }
                 }
                 if step == r.len() {
                     trip_times[c] = (now + 1 - depart[c]) as f64;
@@ -263,12 +271,12 @@ impl City {
             active.clear();
             active.append(&mut blocked);
             active.append(&mut moving);
-            self.free_rings(&mut rings, &mut active, &routes, &count, &mut leave_at, now);
+            self.free_rings(&mut rings, &mut active, &routes, &count, &mut leave_at, &mut visits, now);
             if orders.film_every > 0 && now % orders.film_every == 0 {
                 self.take_picture(&mut film, &active, &routes, &count);
             }
             if active.is_empty() && home.is_empty() && now >= last { break; } // everyone is home
         }
-        Day { trip_times, boarded: boarding.boarded, arrived: boarding.arrived, film }
+        Day { trip_times, boarded: boarding.boarded, arrived: boarding.arrived, film, visits }
     }
 }
