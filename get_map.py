@@ -18,7 +18,7 @@ np.savez(
     nodes=len(ids),
     u=[ids[x] for x in e.u],
     v=[ids[x] for x in e.v],
-    length=e.length.to_numpy(float),
+    length=e["length"].to_numpy(float),
     speed=e.speed_kph.to_numpy(float) / 3.6,
     lanes=[lanes(x) for x in e.lanes] if has_lanes else [1] * len(e),
     name=np.array([str(x) for x in e.name]),
