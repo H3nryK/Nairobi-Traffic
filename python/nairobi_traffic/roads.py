@@ -2,21 +2,24 @@
 import ast
 import json
 from collections import defaultdict
+from dataclasses import replace
 from functools import cached_property
 
 import numpy as np
 
+from . import junctions
 from ._engine import City
 from .places import DATA, km_between
+
+NEW_ROAD_SPEED = 60 / 3.6   # like Kangundo Road, in metres per second
 
 
 class RoadMap:
     """Every road is one-way, from junction u to junction v; two-way streets are stored twice."""
 
-    def __init__(self, file=DATA / "nairobi.npz"):
+    def __init__(self, file=DATA / "nairobi.npz", lights=junctions.LIGHTS):
         if not file.exists():
             raise SystemExit("No road map yet. Run: nairobi get-map")
-        self.folder = file.parent
         with np.load(file) as saved:
             data = dict(saved)
         self.nodes = int(data["nodes"])
@@ -24,16 +27,53 @@ class RoadMap:
         self.u, self.v = data["u"], data["v"]
         self.length, self.speed = data["length"], data["speed"]   # metres, metres per second
         self.lanes, self.name = data["lanes"], data["name"]
-        if "shape" not in data:
-            raise SystemExit("The road map is an old one, without the shapes of the roads. Run: nairobi get-map")
+        if "roundabout" not in data:
+            raise SystemExit("The road map is an old one, without the roundabouts. Run: nairobi get-map")
+        self.roundabout = data["roundabout"]    # True for the pieces of a roundabout
+        self.lights = lights
         # The points each road bends through: road i has points shape_at[i] to shape_at[i + 1]
         self.shape, self.shape_at = data["shape"], data["shape_at"]
+        self.folder = file.parent
+        self._saved = dict(vars(self))   # everything above, without what is worked out later
+
+    def _with(self, **new):
+        """A copy of this map with some of its lists replaced."""
+        copy = object.__new__(RoadMap)
+        vars(copy).update(self._saved | new)
+        copy._saved = self._saved | new
+        return copy
+
+    def with_lanes(self, chosen, extra):
+        """This map with `extra` more lanes on the chosen roads, in each direction."""
+        return self._with(lanes=self.lanes + extra * chosen)
+
+    def with_lights_fixed(self):
+        """This map with every traffic light working."""
+        return self._with(lights=[replace(light, state=junctions.WORKS) for light in self.lights])
+
+    def with_road(self, a, b, lanes):
+        """This map with a new straight main road between junctions `a` and `b`, in both directions.
+        It passes over or under everything on its way. The two new roads come last in the lists."""
+        ends = np.array([[self.x[a], self.y[a]], [self.x[b], self.y[b]]])
+        return self._with(
+            u=np.append(self.u, [a, b]), v=np.append(self.v, [b, a]),
+            length=np.append(self.length, [1000 * km_between(*ends[0], *ends[1])] * 2),
+            speed=np.append(self.speed, [NEW_ROAD_SPEED] * 2),
+            lanes=np.append(self.lanes, [lanes] * 2),
+            name=np.append(self.name, ["New road"] * 2), roundabout=np.append(self.roundabout, [False] * 2),
+            shape=np.concatenate([self.shape, ends, ends[::-1]]),
+            shape_at=np.append(self.shape_at, self.shape_at[-1] + np.array([2, 4])))
 
     @cached_property
     def city(self):
         """The same map inside Rust. Built once, the first time it is needed."""
         return City(self.nodes, self.u.tolist(), self.v.tolist(), self.length.tolist(),
                     self.speed.tolist(), self.lanes.astype(float).tolist())
+
+    @cached_property
+    def junctions(self):
+        """The rules of the traffic lights and roundabouts, inside Rust."""
+        return junctions.rules(self)
 
     def near(self, lon, lat, radius):
         """Junctions within `radius` km of a place."""
@@ -99,10 +139,33 @@ class RoadMap:
         near = away <= within
         away, road = away[near], road[near]
         names, which = self._names
-        for i in np.lexsort((away, self.lanes[road] < 2)):
+        for i in np.lexsort((away, ~self._big[road])):
             if names[which[road[i]]]:
                 return names[which[road[i]]][0]
         return None
+
+    @cached_property
+    def _big(self):
+        """Main roads: more than one lane, or 50 km/h and up."""
+        return (self.lanes > 1) | (self.speed * 3.6 > 49.5)
+
+    def nearest_junction(self, lon, lat):
+        return int(km_between(self.x, self.y, lon, lat).argmin())
+
+    def junction_at(self, lon, lat, within=500):
+        """The junction someone means when they point at a spot: the closest one on a main road,
+        or else the closest one. None if there is none within some metres."""
+        away = 1000 * km_between(self.x, self.y, lon, lat)
+        main = np.zeros(self.nodes, bool)
+        main[self.u[self._big]] = main[self.v[self._big]] = True
+        best = np.lexsort((away, ~(main & (away <= within))))[0]
+        return int(best) if away[best] <= within else None
+
+    def describe(self, junction):
+        """A name for a junction: the road it is on, or a known road close by."""
+        spot = self.x[junction], self.y[junction]
+        near = self.name_at(*spot, 900)
+        return self.name_at(*spot, 30) or (f"near {near}" if near else "a side street")
 
     def lines(self, chosen):
         """The shapes of the chosen roads, each a list of [longitude, latitude]."""

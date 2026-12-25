@@ -1,18 +1,28 @@
 import type { Ref } from "react";
-import type { Answer, Comparison, Day } from "./api";
+import type { Answer, Comparison, Day, What } from "./api";
+import { signed } from "./Asked";
 
 const minutes = (day: Day) => (day.minutes === null ? "–" : day.minutes.toFixed(1));
-const percent = (share: number) => `${Math.round(share * 100)}%`;
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const whole = (n: number) => Math.round(n).toLocaleString("en"); // an average can be 80.4 vehicles
 
-export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement> }) {
-  const { question, matatu, wait } = answer;
+type Props = { answer: Answer; what: What; ref: Ref<HTMLElement> };
+
+export function Results({ answer, what, ref }: Props) {
+  const { matatu, wait, used, mornings, each, chance } = answer;
   return (
     <section aria-label="Results" ref={ref}>
-      <h2>{question.road}: open → closed</h2>
+      <h2>{answer.title}</h2>
+      {mornings > 1 && (
+        <>
+          <p>The average of {mornings} mornings, each with other random trips. The maps show the first one.</p>
+          <p>People within an hour, morning by morning: {each.map(signed).join(" · ")}.</p>
+        </>
+      )}
       <table>
         <thead>
           <tr>
-            <td />
+            <td>Before → after</td>
             <th scope="col">Average minutes</th>
             <th scope="col">Within an hour</th>
             <th scope="col">Never arrived</th>
@@ -24,29 +34,31 @@ export function Results({ answer, ref }: { answer: Answer; ref: Ref<HTMLElement>
           {answer.passenger && <Row label="Matatu passengers" group={answer.passenger} />}
         </tbody>
       </table>
-      <p>{answer.rerouted.toLocaleString("en")} vehicles had to find another way.</p>
+      <p>
+        Vehicles that {what === "lights" ? "came past these lights" : "drove on this road"}: {whole(used.normal)} → {whole(used.changed)}.
+      </p>
       {matatu && wait && (
         <p>
-          {matatu.count} matatus ran. The closure cuts off {percent(answer.stops_missed)} of their stops. The wait at the
-          stage goes from {minutes(wait.normal)} to {minutes(wait.closed)} minutes.
+          The wait for one of the {whole(matatu.count)} matatus goes from {minutes(wait.normal)} to {minutes(wait.changed)} minutes.
+          {answer.stops_missed > 0 && ` ${Math.round(answer.stops_missed * 100)}% of their stops are cut off.`}
         </p>
       )}
       <p>Averages leave out people who never arrived. “Within an hour” counts them as late, so it is the fairer number.</p>
       <p>
-        Changes under {Math.round(answer.chance * 100)} points can be chance, and passengers jump around most. Shuffle the
-        trips and run again to be sure.
+        Changes under {(chance.car * 100).toFixed(1)} points for drivers and {(chance.passenger * 100).toFixed(1)} for
+        passengers can be luck. More mornings make that smaller.
       </p>
     </section>
   );
 }
 
-function Row({ label, group: { normal, closed } }: { label: string; group: Comparison }) {
+function Row({ label, group: { normal, changed } }: { label: string; group: Comparison }) {
   return (
     <tr>
       <th scope="row">{label}</th>
-      <Change from={minutes(normal)} to={minutes(closed)} />
-      <Change from={percent(normal.on_time)} to={percent(closed.on_time)} />
-      <Change from={normal.never.toLocaleString("en")} to={closed.never.toLocaleString("en")} />
+      <Change from={minutes(normal)} to={minutes(changed)} />
+      <Change from={percent(normal.on_time)} to={percent(changed.on_time)} />
+      <Change from={whole(normal.never)} to={whole(changed.never)} />
     </tr>
   );
 }

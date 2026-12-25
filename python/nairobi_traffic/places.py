@@ -34,6 +34,18 @@ ESTATES = {
 }
 
 
+def find_place(text):
+    """Where is "Umoja", "Town" or "36.89,-1.284"? Gives (longitude, latitude)."""
+    places = {name.lower(): (estate.lon, estate.lat) for name, estate in ESTATES.items()} | {"town": CENTRE}
+    if text.lower() in places:
+        return places[text.lower()]
+    try:
+        lon, lat = map(float, text.split(","))
+        return lon, lat
+    except ValueError:
+        raise ValueError(f"Where is {text!r}? Use Town, {', '.join(ESTATES)} or longitude,latitude") from None
+
+
 def km_between(lon1, lat1, lon2, lat2):
     """Straight-line distance. Good enough this close to the equator."""
     return np.hypot((lon1 - lon2) * 111.3, (lat1 - lat2) * 110.6)

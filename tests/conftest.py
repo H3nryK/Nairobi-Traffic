@@ -4,6 +4,7 @@ import json
 import numpy as np
 import pytest
 
+from nairobi_traffic.junctions import OFF, POLICE, WORKS, Light
 from nairobi_traffic.places import CENTRE, ESTATES
 from nairobi_traffic.roads import RoadMap
 
@@ -30,6 +31,7 @@ def town(tmp_path_factory):
     np.savez(folder / "nairobi.npz", nodes=len(x), x=x, y=y, u=u, v=v,
              length=np.hypot((x[u] - x[v]) * 111_300, (y[u] - y[v]) * 110_600),
              speed=np.full(len(u), 12.0), lanes=np.ones(len(u), int), name=np.array(names),
+             roundabout=np.zeros(len(u), bool),
              shape=shape.reshape(-1, 2), shape_at=np.arange(len(u) + 1) * 3)
 
     def junction(lon, lat):
@@ -40,4 +42,6 @@ def town(tmp_path_factory):
         middle = junction((estate.lon + CENTRE[0]) / 2, (estate.lat + CENTRE[1]) / 2)
         lines.append({"line": name, "stages": [junction(estate.lon, estate.lat), middle, junction(*CENTRE)]})
     (folder / "matatus.json").write_text(json.dumps({"nodes": len(x), "lines": lines}))
-    return RoadMap(folder / "nairobi.npz")
+    lights = [Light(f"Light {row}", float(y[node[row, 12]]), float(x[node[row, 12]]), state, "")
+              for row, state in ((6, WORKS), (8, POLICE), (10, OFF))]
+    return RoadMap(folder / "nairobi.npz", lights)

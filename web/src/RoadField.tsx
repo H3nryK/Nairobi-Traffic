@@ -1,9 +1,9 @@
 import { type KeyboardEvent, useId, useMemo, useState } from "react";
 
-type Props = { road: string; roadNames: string[]; onRoad: (road: string) => void };
+type Props = { label: string; road: string; roadNames: string[]; onRoad: (road: string) => void };
 
 /** Suggests roads while you type. `roadNames` has the biggest roads first, so those come up first. */
-export function RoadField({ road, roadNames, onRoad }: Props) {
+export function RoadField({ label, road, roadNames, onRoad }: Props) {
   const [typed, setTyped] = useState<string | null>(null); // null = not searching
   const [marked, setMarked] = useState(0);
   const list = useId();
@@ -45,7 +45,7 @@ export function RoadField({ road, roadNames, onRoad }: Props) {
 
   return (
     <div className="road-field">
-      <label htmlFor={`${list}-input`}>Road to close</label>
+      <label htmlFor={`${list}-input`}>{label}</label>
       <input
         id={`${list}-input`}
         role="combobox"
