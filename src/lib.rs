@@ -18,7 +18,7 @@ const TURNS: usize = 10;
 type Car = (usize, usize, f64);
 
 /// One moment of film, one entry per moving car:
-/// its road, how far along it (0 to 1), and its share of full speed.
+/// its road, how far along it (0 to 1), and its share of full speed (0 = waiting).
 type Frame = (Vec<usize>, Vec<f64>, Vec<f64>);
 
 /// Drive times in milliseconds between one junction and every landmark.
@@ -166,6 +166,54 @@ impl City {
         (1.0 - others / self.room[e]).max(0.1)
     }
 
+    /// Can one more car enter this road?
+    fn has_space(&self, e: usize, count: &[f64]) -> bool {
+        count[e] + 1.0 <= self.room[e]
+    }
+
+    /// Full roads can wait for each other in a ring (A for B, B for C, C for A), and then
+    /// nobody could ever move. Here the front cars of such a ring all roll forward together,
+    /// so every road in it loses one car and gains one.
+    /// `front` and `walk` hold NO_ROAD for every road; they are passed in to be reused.
+    fn free_rings(&self, active: &mut [Car], routes: &[Option<Arc<Route>>], count: &[f64],
+                  front: &mut [usize], walk: &mut [usize]) {
+        // front[e] = one car waiting at the end of road e to enter a full road
+        let mut blocked = Vec::new();
+        let next_road = |car: Car| routes[car.0].as_ref().unwrap().roads.get(car.1 + 1).copied();
+        for (i, &car) in active.iter().enumerate() {
+            let e = routes[car.0].as_ref().unwrap().roads[car.1];
+            if car.2 < self.length[e] || front[e] != NO_ROAD { continue; }
+            if next_road(car).is_some_and(|n| !self.has_space(n, count)) {
+                front[e] = i;
+                blocked.push(e);
+            }
+        }
+        // Follow "is waiting for" from road to road. Meeting our own path again = a ring.
+        let mut moving = Vec::new();
+        for (id, &begin) in blocked.iter().enumerate() {
+            let mut e = begin;
+            while front[e] != NO_ROAD && walk[e] == NO_ROAD {
+                walk[e] = id;
+                e = next_road(active[front[e]]).unwrap();
+            }
+            if front[e] == NO_ROAD || walk[e] != id { continue; }
+            let ring = e;
+            loop {
+                moving.push(front[e]);
+                e = next_road(active[front[e]]).unwrap();
+                if e == ring { break; }
+            }
+        }
+        for i in moving {
+            active[i].1 += 1;
+            active[i].2 = 0.0;
+        }
+        for e in blocked {
+            front[e] = NO_ROAD;
+            walk[e] = NO_ROAD;
+        }
+    }
+
     fn check(&self, trips: &Trips, depart: &[usize], smart: &[bool]) -> PyResult<()> {
         if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
             return Err(PyValueError::new_err("every car needs a departure time"));
@@ -221,16 +269,21 @@ impl City {
         let last = depart.iter().copied().max().unwrap_or(0);
         let mut times = vec![-1.0; depart.len()];
         let mut count = vec![0.0f64; self.u.len()];
+        let mut front = vec![NO_ROAD; self.u.len()];
+        let mut walk = vec![NO_ROAD; self.u.len()];
+        let mut home: Vec<usize> = Vec::new(); // cars waiting to pull out
         let mut active: Vec<Car> = Vec::new();
 
         for now in 0..seconds {
-            for &c in &leaving[now] {
-                match &routes[c] {
-                    Some(r) if r.roads.is_empty() => times[c] = 0.0,
-                    Some(r) => { count[r.roads[0]] += 1.0; active.push((c, 0, 0.0)); }
-                    None => {}
-                }
-            }
+            home.extend(&leaving[now]);
+            home.retain(|&c| { // true = still waiting at home
+                let Some(r) = &routes[c] else { return false };
+                let Some(&e) = r.roads.first() else { times[c] = 0.0; return false };
+                if !self.has_space(e, &count) { return true; }
+                count[e] += 1.0;
+                active.push((c, 0, 0.0));
+                false
+            });
             if !smart.is_empty() && now % LOOK_EVERY == 0 {
                 self.avoid_jams(trips, smart, now, &count, &mut active, &mut routes);
             }
@@ -241,10 +294,15 @@ impl City {
                 let e = r[step];
                 pos += self.speed[e] * self.pace(e, count[e] - 1.0); // everyone but me
                 while step < r.len() && pos >= self.length[r[step]] {
+                    let next = r.get(step + 1);
+                    if next.is_some_and(|&n| !self.has_space(n, &count)) {
+                        pos = self.length[r[step]]; // next road is full: wait at the end of this one
+                        break;
+                    }
                     pos -= self.length[r[step]];
                     count[r[step]] -= 1.0;
                     step += 1;
-                    if step < r.len() { count[r[step]] += 1.0; }
+                    if let Some(&n) = next { count[n] += 1.0; }
                 }
                 if step == r.len() {
                     times[c] = (now + 1 - depart[c]) as f64;
@@ -254,8 +312,9 @@ impl City {
                     i += 1;
                 }
             }
+            self.free_rings(&mut active, &routes, &count, &mut front, &mut walk);
             look(now, &active, &count, &routes);
-            if active.is_empty() && now >= last { break; } // everyone is home
+            if active.is_empty() && home.is_empty() && now >= last { break; } // everyone is home
         }
         times
     }
@@ -371,7 +430,8 @@ impl City {
                     let e = routes[c].as_ref().unwrap().roads[step];
                     frame.0.push(e);
                     frame.1.push(pos / self.length[e]);
-                    frame.2.push(self.pace(e, count[e] - 1.0));
+                    let waiting = pos >= self.length[e];
+                    frame.2.push(if waiting { 0.0 } else { self.pace(e, count[e] - 1.0) });
                 }
                 frames.push(frame);
             });
