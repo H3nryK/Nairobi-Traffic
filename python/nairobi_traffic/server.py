@@ -37,9 +37,9 @@ def make_app(roads):
         return roads.road_names
 
     @app.get("/api/road-at")
-    def road_at(lon: float, lat: float):
-        """The road someone clicked on."""
-        return {"road": roads.name_at(lon, lat)}
+    def road_at(lon: float, lat: float, within: float = 60):
+        """The road someone clicked on, at most `within` metres away."""
+        return {"road": roads.name_at(lon, lat, min(within, 900))}
 
     @app.get("/api/road")
     def road_shape(name: str):

@@ -78,7 +78,8 @@ class RoadMap:
         return self.shape[before] + (self.shape[before + 1] - self.shape[before]) * share[:, None]
 
     def name_at(self, lon, lat, within=60):
-        """The name of the closest named road within some metres of a spot, or None."""
+        """The name of the road at a spot, or None if there is none within some metres. Big roads
+        go first: they are the ones you see, and click on, when the map is zoomed out."""
         a, b = self.shape[:-1], self.shape[1:]
         close = np.flatnonzero(km_between(*a.T, lon, lat) < 1)   # 1 km: longer than any straight piece
         road = np.searchsorted(self.shape_at, close, side="right") - 1
@@ -88,10 +89,10 @@ class RoadMap:
         start, piece = (a[close] - [lon, lat]) * scale, (b[close] - a[close]) * scale
         share = np.clip(-(start * piece).sum(1) / np.maximum((piece ** 2).sum(1), 1e-9), 0, 1)
         away = np.hypot(*(start + piece * share[:, None]).T)
+        near = away <= within
+        away, road = away[near], road[near]
         names, which = self._names
-        for i in np.argsort(away):
-            if away[i] > within:
-                break
+        for i in np.lexsort((away, self.lanes[road] < 2)):
             if names[which[road[i]]]:
                 return names[which[road[i]]][0]
         return None
