@@ -26,8 +26,13 @@ if not shut.any():
 # 1. Same experiment as run.py, but filmed
 rng = np.random.default_rng(seed)
 nodes = int(m["nodes"])
+km = np.hypot((m["x"] - 36.822) * 111.3, (m["y"] + 1.286) * 110.6)
+town = np.flatnonzero(km < 2)                      # junctions within 2 km of the centre
 start = rng.integers(0, nodes, cars).tolist()
-end = rng.integers(0, nodes, cars).tolist()
+end = rng.integers(0, nodes, cars)
+commuter = rng.random(cars) < 0.6                  # 60% of cars drive to town
+end[commuter] = rng.choice(town, commuter.sum())
+end = end.tolist()
 depart = rng.integers(0, 3600, cars).tolist()
 avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 

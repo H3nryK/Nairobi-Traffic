@@ -14,8 +14,16 @@ if not shut.any():
 
 rng = np.random.default_rng(seed)
 nodes = int(m["nodes"])
+
+km = np.hypot((m["x"] - 36.822) * 111.3, (m["y"] + 1.286) * 110.6)
+town = np.flatnonzero(km < 2)
+print(len(town), "junctions in town")
+
 start = rng.integers(0, nodes, cars).tolist()
-end = rng.integers(0, nodes, cars).tolist()
+end = rng.integers(0, nodes, cars)
+commuter = rng.random(cars) < 0.6                  # 60% of cars drive to town
+end[commuter] = rng.choice(town, commuter.sum())
+end = end.tolist()
 depart = rng.integers(0, 3600, cars).tolist()   # all leave within 1 hour
 avoid = (rng.random(cars) * 100 < smart).tolist()   # which drivers are smart
 
