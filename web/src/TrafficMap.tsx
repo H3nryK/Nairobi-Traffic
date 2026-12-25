@@ -99,7 +99,8 @@ function Counting({ counts: [flowing, slow, jammed, matatus] }: { counts: Film["
   const n = (x: number) => x.toLocaleString("en");
   return (
     <>
-      {n(flowing + slow + jammed)} cars · {n(jammed)} jammed{matatus > 0 && ` · ${n(matatus)} matatus`}
+      {n(flowing + slow + jammed)} cars · {n(jammed)} jammed
+      {matatus > 0 && <span className="matatus"> · {n(matatus)} matatus</span>}
     </>
   );
 }

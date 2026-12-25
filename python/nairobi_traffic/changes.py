@@ -37,6 +37,5 @@ def build(roads, start, end, lanes):
     if a == b:
         raise ValueError("The new road starts and ends at the same junction")
     wider = roads.with_road(a, b, lanes)
-    names = [roads.name_at(roads.x[n], roads.y[n], 300) or "a side street" for n in (a, b)]
-    title = f"New {wider.length[-1] / 1000:.1f} km road from {names[0]} to {names[1]}"
+    title = f"New {wider.length[-1] / 1000:.1f} km road, {roads.describe(a)} to {roads.describe(b)}"
     return Change(title, wider, np.arange(len(wider.u)) >= len(roads.u), lambda trips: wider.city.improve(trips))

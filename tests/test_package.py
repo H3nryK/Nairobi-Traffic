@@ -92,7 +92,7 @@ def test_new_road(town, answer):
     assert len(after.u) == len(town.u) + 2 and after.nodes == town.nodes
     assert after.length[-1] == pytest.approx(np.hypot(0.068 * 111_300, 0.002 * 110_600), rel=0.1)
     result = built.summary()
-    assert result["title"].startswith("New 7.") and " from Avenue " in result["title"]
+    assert result["title"].startswith("New 7.") and " road, Avenue " in result["title"]
     assert result["used"]["normal"] == 0 and result["used"]["changed"] > 50
     assert result["everyone"]["changed"]["minutes"] < result["everyone"]["normal"]["minutes"]
     # Dots on the new road lie on the straight line between its ends
@@ -115,6 +115,7 @@ def test_places_and_junctions(town):
         find_place("Atlantis")
     assert town.junction_at(town.x[40] + 0.0005, town.y[40]) == 40
     assert town.junction_at(36.5, -1.0) is None
+    assert town.describe(40) in (f"Street {40 // 35}", f"Avenue {40 % 35}")
 
 
 def test_cars_only(town):

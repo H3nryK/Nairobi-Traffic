@@ -32,7 +32,7 @@ def test_answer_and_films(page):
 
 def test_building_a_road(page):
     ends = [page.get("/api/junction-at", params={"lon": lon, "lat": -1.284}).json() for lon in (36.89, 36.822)]
-    assert ends[0]["road"]
+    assert ends[0]["place"].startswith(("Street", "Avenue"))
     assert page.get("/api/junction-at", params={"lon": 36.5, "lat": -1}).json() is None
     question = {**ASK, "what": "build", "road": "", "lanes": 2,
                 "start": [ends[0]["lon"], ends[0]["lat"]], "end": [ends[1]["lon"], ends[1]["lat"]]}

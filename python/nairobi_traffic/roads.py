@@ -148,6 +148,12 @@ class RoadMap:
         best = np.lexsort((away, ~(main & (away <= within))))[0]
         return int(best) if away[best] <= within else None
 
+    def describe(self, junction):
+        """A name for a junction: the road it is on, or a known road close by."""
+        spot = self.x[junction], self.y[junction]
+        near = self.name_at(*spot, 900)
+        return self.name_at(*spot, 30) or (f"near {near}" if near else "a side street")
+
     def lines(self, chosen):
         """The shapes of the chosen roads, each a list of [longitude, latitude]."""
         return [self.shape[self.shape_at[i]:self.shape_at[i + 1]].round(6).tolist() for i in np.flatnonzero(chosen)]

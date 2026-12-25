@@ -59,7 +59,7 @@ function End({ letter, spot, empty }: { letter: string; spot: Spot | null; empty
   return (
     <div className="end" data-set={!!spot}>
       <i className="pin">{letter}</i>
-      {spot ? (spot.road ?? "A side street") : empty}
+      {spot?.place ?? empty}
     </div>
   );
 }

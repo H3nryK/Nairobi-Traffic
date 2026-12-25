@@ -57,7 +57,7 @@ def make_app(roads):
     def junction_at(lon: float, lat: float, within: float = 500):
         """Where a new road would join the others, if someone points here. None if nowhere near."""
         n = roads.junction_at(lon, lat, min(within, 1500))
-        return n if n is None else {"lon": roads.x[n], "lat": roads.y[n], "road": roads.name_at(roads.x[n], roads.y[n], 300)}
+        return n if n is None else {"lon": roads.x[n], "lat": roads.y[n], "place": roads.describe(n)}
 
     @app.post("/api/answer")
     def answer(ask: Ask):

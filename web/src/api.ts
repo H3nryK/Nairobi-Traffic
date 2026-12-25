@@ -8,8 +8,8 @@ export type DayName = "normal" | "changed";
 export type Trips = { cars: number; people: number; smart: number; seed: number };
 export type Question = Trips & { what: What; road: string; lanes: number; start: Point | null; end: Point | null };
 
-/** A junction where a new road can start or end, and a road that it is on. */
-export type Spot = { lon: number; lat: number; road: string | null };
+/** A junction where a new road can start or end. `place` says where it is: "Juja Road" or "near Juja Road". */
+export type Spot = { lon: number; lat: number; place: string };
 
 /** One group of travellers on one day. `minutes` is null if nobody arrived. */
 export type Day = { minutes: number | null; on_time: number; never: number };

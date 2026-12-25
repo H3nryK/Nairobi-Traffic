@@ -150,7 +150,7 @@ export function App() {
         <div className="maps">
           <TrafficMap title="Normal day" look={what === "build" ? "dashed" : "solid"} film={shown?.films.normal ?? null} ref={map} {...shared} />
           <TrafficMap
-            title={shown?.answer.title ?? "After the change"}
+            title={!shown ? "After the change" : what === "build" ? "With the new road" : shown.answer.title}
             look={({ close: "dashed", widen: "wide", build: "solid" } as const)[what]}
             film={shown?.films.changed ?? null}
             {...shared}
@@ -185,15 +185,15 @@ function Asking({ idea: { what, road, lanes, start, end } }: { idea: Idea }) {
   if (what === "widen") return <>Add {lanes} {lanes > 1 ? "lanes" : "lane"} to <b>{road}</b>?</>;
   if (!start) return "Tap the map where the new road starts";
   if (!end) return "Now tap where it ends";
-  return <>Build a <b>{kilometres(start, end).toFixed(1)} km</b> road from {start.road ?? "A"} to {end.road ?? "B"}?</>;
+  return <>Build <b>{kilometres(start, end).toFixed(1)} km</b> of road, {start.place} to {end.place}?</>;
 }
 
 /** The answer in one line. */
 function Outcome({ answer: { title, late } }: { answer: Answer }) {
   return (
     <>
-      <b>{title}:</b>{" "}
-      {late ? `${Math.abs(late).toLocaleString("en")} ${late > 0 ? "more" : "fewer"} people need over an hour` : "no clear effect on the city"}
+      <b>{late ? `${Math.abs(late).toLocaleString("en")} ${late > 0 ? "more" : "fewer"} people need over an hour` : "No clear effect"}:</b>{" "}
+      {title}
     </>
   );
 }
