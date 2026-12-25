@@ -5,13 +5,16 @@
 //! - `routing`: finding routes for cars and matatus
 //! - `traffic`: moving every vehicle, second by second
 //! - `riders`:  matatu passengers
+//! - `junctions`: traffic lights and roundabouts
 
 mod city;
+mod junctions;
 mod riders;
 mod routing;
 mod traffic;
 
 use city::City;
+use junctions::Junctions;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -81,11 +84,12 @@ impl City {
     /// - `stage_time`: seconds a matatu stands at each stage
     /// - `riders`: people waiting for matatus
     /// - `film_every`: seconds between pictures of the traffic, 0 for none
-    #[pyo3(signature = (trips, depart, seconds, smart=vec![], stage_time=20, riders=None, film_every=0))]
+    /// - `junctions`: the lights and roundabouts; without them everyone drives straight on
+    #[pyo3(signature = (trips, depart, seconds, smart=vec![], stage_time=20, riders=None, film_every=0, junctions=None))]
     #[allow(clippy::too_many_arguments)]
     fn drive(&self, py: Python<'_>, trips: &Trips, depart: Vec<usize>, seconds: usize,
-             smart: Vec<bool>, stage_time: usize, riders: Option<PyRef<'_, Riders>>, film_every: usize)
-             -> PyResult<Day> {
+             smart: Vec<bool>, stage_time: usize, riders: Option<PyRef<'_, Riders>>, film_every: usize,
+             junctions: Option<PyRef<'_, Junctions>>) -> PyResult<Day> {
         if depart.len() != trips.routes.len() || trips.closed.len() != self.u.len() {
             return wrong("every vehicle needs a departure time");
         }
@@ -99,7 +103,11 @@ impl City {
         if riders.is_some() && stage_time == 0 {
             return wrong("matatus must stop (stage_time above 0) for people to get on");
         }
-        let orders = Orders { trips, depart: &depart, seconds, smart: &smart, stage_time, riders, film_every };
+        let junctions = junctions.as_deref();
+        if junctions.is_some_and(|j| j.cycle.len() != self.u.len()) {
+            return wrong("junctions needs one entry per road");
+        }
+        let orders = Orders { trips, depart: &depart, seconds, smart: &smart, stage_time, riders, film_every, junctions };
         Ok(py.detach(|| self.simulate(&orders)))
     }
 }
@@ -134,6 +142,26 @@ impl Riders {
 }
 
 #[pymethods]
+impl Junctions {
+    /// One entry per road, about its end:
+    ///
+    /// - `cycle`: seconds from one green light to the next, 0 without a light
+    /// - `green`: (from, until), in seconds of the cycle
+    /// - `first`: the roads on a roundabout whose cars go first
+    #[new]
+    fn new(cycle: Vec<usize>, green: Vec<(usize, usize)>, first: Vec<Vec<usize>>) -> PyResult<Self> {
+        let roads = cycle.len();
+        if green.len() != roads || first.len() != roads || first.iter().flatten().any(|&e| e >= roads) {
+            return wrong("every road needs a cycle, a green time and the roads that go first");
+        }
+        if cycle.iter().zip(&green).any(|(&c, &(from, until))| c > 0 && (from >= until || until > c)) {
+            return wrong("every light must be green for some time in its cycle");
+        }
+        Ok(Junctions { cycle, green, first })
+    }
+}
+
+#[pymethods]
 impl Day {
     /// How many vehicles drove on at least one of the chosen roads (one True/False per road).
     fn vehicles_on(&self, chosen: Vec<bool>) -> usize {
@@ -159,6 +187,7 @@ fn _engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<City>()?;
     m.add_class::<Trips>()?;
     m.add_class::<Riders>()?;
+    m.add_class::<Junctions>()?;
     m.add_class::<Day>()?;
     Ok(())
 }

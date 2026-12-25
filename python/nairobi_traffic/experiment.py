@@ -45,7 +45,7 @@ class OneDay:
         else:
             self.at_stage = np.empty(0)
         day = roads.city.drive(trips, vehicles.depart, LIMIT, vehicles.smart,
-                               riders=riders, film_every=film_every)
+                               riders=riders, film_every=film_every, junctions=roads.junctions)
         self.raw = day
         self.film = film.develop(roads, day, cars) if film_every else None
         times = np.array(day.trip_times)

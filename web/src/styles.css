@@ -65,6 +65,18 @@ main { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-heig
 .pin { display: grid; place-items: center; flex: none; width: 26px; height: 26px; font: 700 14px/1 system-ui, sans-serif; color: var(--surface); background: var(--ink); border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
 .maplibregl-marker .pin { cursor: grab; }
 @media (pointer: coarse) { .maplibregl-marker .pin { width: 36px; height: 36px; } }
+.light { pointer-events: auto; }
+.light span { position: relative; display: grid; }
+.light [data-size="small"] .light-icon { height: 13px; }
+.light [data-size="large"] .light-icon { height: 28px; }
+.light small { position: absolute; top: 50%; left: calc(100% + 4px); translate: 0 -50%; padding: 1px 5px; font: 12px/1.35 system-ui, sans-serif; white-space: nowrap; color: var(--ink); background: var(--surface); border-radius: 4px; opacity: 0.92; }
+.light-icon { flex: none; height: 20px; aspect-ratio: 1 / 2; }
+.light-icon rect { fill: #191919; stroke: #ffffff; stroke-width: 1.2; }
+.light-icon circle { fill: #6b6b6b; }
+.light-icon path { stroke: #ffffff; stroke-width: 2.2; stroke-linecap: round; }
+.light-icon[data-works="true"] circle:nth-of-type(1) { fill: #ff5a4f; }
+.light-icon[data-works="true"] circle:nth-of-type(2) { fill: #ffc02e; }
+.light-icon[data-works="true"] circle:nth-of-type(3) { fill: #35d07f; }
 .road-field { position: relative; display: grid; gap: 4px; }
 .road-field input { width: 100%; min-height: var(--tap); padding: 6px 10px; font: inherit; font-size: 16px; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px; }
 .road-field ul { position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }

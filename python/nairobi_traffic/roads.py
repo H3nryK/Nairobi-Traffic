@@ -6,6 +6,7 @@ from functools import cached_property
 
 import numpy as np
 
+from . import junctions
 from ._engine import City
 from .places import DATA, km_between
 
@@ -15,7 +16,7 @@ NEW_ROAD_SPEED = 60 / 3.6   # like Kangundo Road, in metres per second
 class RoadMap:
     """Every road is one-way, from junction u to junction v; two-way streets are stored twice."""
 
-    def __init__(self, file=DATA / "nairobi.npz"):
+    def __init__(self, file=DATA / "nairobi.npz", lights=junctions.LIGHTS):
         if not file.exists():
             raise SystemExit("No road map yet. Run: nairobi get-map")
         with np.load(file) as saved:
@@ -25,8 +26,10 @@ class RoadMap:
         self.u, self.v = data["u"], data["v"]
         self.length, self.speed = data["length"], data["speed"]   # metres, metres per second
         self.lanes, self.name = data["lanes"], data["name"]
-        if "shape" not in data:
-            raise SystemExit("The road map is an old one, without the shapes of the roads. Run: nairobi get-map")
+        if "roundabout" not in data:
+            raise SystemExit("The road map is an old one, without the roundabouts. Run: nairobi get-map")
+        self.roundabout = data["roundabout"]    # True for the pieces of a roundabout
+        self.lights = lights
         # The points each road bends through: road i has points shape_at[i] to shape_at[i + 1]
         self.shape, self.shape_at = data["shape"], data["shape_at"]
         self.folder = file.parent
@@ -52,7 +55,7 @@ class RoadMap:
             length=np.append(self.length, [1000 * km_between(*ends[0], *ends[1])] * 2),
             speed=np.append(self.speed, [NEW_ROAD_SPEED] * 2),
             lanes=np.append(self.lanes, [lanes] * 2),
-            name=np.append(self.name, ["New road"] * 2),
+            name=np.append(self.name, ["New road"] * 2), roundabout=np.append(self.roundabout, [False] * 2),
             shape=np.concatenate([self.shape, ends, ends[::-1]]),
             shape_at=np.append(self.shape_at, self.shape_at[-1] + np.array([2, 4])))
 
@@ -61,6 +64,11 @@ class RoadMap:
         """The same map inside Rust. Built once, the first time it is needed."""
         return City(self.nodes, self.u.tolist(), self.v.tolist(), self.length.tolist(),
                     self.speed.tolist(), self.lanes.astype(float).tolist())
+
+    @cached_property
+    def junctions(self):
+        """The rules of the traffic lights and roundabouts, inside Rust."""
+        return junctions.rules(self)
 
     def near(self, lon, lat, radius):
         """Junctions within `radius` km of a place."""

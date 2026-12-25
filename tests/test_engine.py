@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from nairobi_traffic import City, Riders
+from nairobi_traffic import City, Junctions, Riders
 
 
 def roads(*rows):
@@ -138,7 +138,71 @@ def test_more_lanes_means_less_slowing_down():
     assert 20 < fast < slow
 
 
+def rules(roads, lights={}, first={}):
+    """The rules for a city: `lights` is {road: (cycle, green from, green until)}, `first` is {road: roads that go first}."""
+    return Junctions([lights.get(e, (0, 0, 0))[0] for e in range(roads)],
+                     [lights.get(e, (0, 0, 0))[1:] for e in range(roads)], [first.get(e, []) for e in range(roads)])
+
+
+def test_red_light_means_waiting_for_green():
+    # The car reaches the light, at the end of the first road, after 10 seconds. From there it needs 20 more
+    plan = LINE.plan([0], [3])
+    for green, seconds in (((60, 0, 20), 10 + 20), ((60, 25, 45), 25 + 20), ((60, 5, 9), 65 + 20)):
+        assert LINE.drive(plan, [0], 999, junctions=rules(6, {0: green})).trip_times == [seconds]
+
+
+def test_no_lights_and_no_roundabouts_changes_nothing():
+    cars = 60
+    plan = LINE.plan([0] * cars, [3] * cars)
+    leave = [i // 2 for i in range(cars)]
+    assert (LINE.drive(plan, leave, 999, junctions=rules(6)).trip_times == LINE.drive(plan, leave, 999).trip_times)
+
+
+def test_at_a_green_light_every_lane_lets_a_car_go_every_two_seconds():
+    for lanes, seconds in ((1, 2), (2, 1)):
+        city = City(3, [0, 1, 2], [1, 2, 0], [700.0] * 3, [10.0] * 3, [float(lanes)] * 3)
+        cars = 10   # they all wait for the green light at second 200
+        day = city.drive(city.plan([0] * cars, [2] * cars), [0] * cars, 999, film_every=1,
+                         junctions=rules(3, {0: (400, 200, 400)}))
+        sizes, road, *_ = film(day)
+        picture = np.repeat(np.arange(len(sizes)), sizes)
+        across = [int((road[picture == t] == 1).sum()) for t in (199, 200, 200 + 4 * seconds, 200 + 9 * seconds)]
+        assert across == [0, 1, 5, 10]
+
+
+# A roundabout 1 -> 2 -> 3 -> 1, one road onto it (0 -> 1) and one off it (2 -> 4); 3 also has a road onto it (5 -> 3)
+ROUND = roads((1, 2, 40, 10), (2, 3, 40, 10), (3, 1, 40, 10), (0, 1, 100, 10), (2, 4, 100, 10), (5, 3, 60, 10), (4, 0, 100, 10),
+              (4, 5, 100, 10))
+
+
+def test_cars_on_a_roundabout_go_first():
+    # The first car reaches the roundabout just before three others come past on it, two seconds apart.
+    # That is too close to go in between, so it has to let all three go.
+    leave = np.array([0, 0, 2, 4])
+    plan = ROUND.plan([0, 5, 5, 5], [4] * 4)
+    free, fair = (leave + ROUND.drive(plan, leave.tolist(), 999, junctions=rules(8, first=first)).trip_times
+                  for first in ({}, {3: [2], 5: [1]}))
+    assert free.argmin() == 0
+    assert fair.argmax() == 0
+    assert (fair[1:] <= free[1:] + 1).all()   # and those three just drive on
+
+
+def test_nobody_waits_at_an_empty_roundabout():
+    plan = ROUND.plan([0], [4])
+    assert ROUND.drive(plan, [0], 999, junctions=rules(8, first={3: [2], 5: [1]})).trip_times == [24]
+
+
+def test_lights_that_are_never_green_together_cannot_hold_a_ring_forever():
+    city = roads((0, 1, 7, 1), (1, 2, 7, 1), (2, 0, 7, 1))
+    lights = rules(3, {0: (90, 0, 30), 1: (90, 30, 60), 2: (90, 60, 90)})
+    assert min(city.drive(city.plan([0, 1, 2], [2, 0, 1]), [0, 0, 0], 3600, junctions=lights).trip_times) > 0
+
+
 def test_wrong_input_is_refused():
+    with pytest.raises(ValueError):
+        Junctions([90], [(40, 30)], [[]])
+    with pytest.raises(ValueError):
+        LINE.drive(LINE.plan([0], [3]), [0], 999, junctions=rules(5))
     with pytest.raises(ValueError):
         LINE.plan([0], [99])
     with pytest.raises(ValueError):

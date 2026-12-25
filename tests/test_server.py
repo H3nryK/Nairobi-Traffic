@@ -21,6 +21,12 @@ def test_finding_a_road(page, town):
     assert page.get("/api/road", params={"name": "Broadway"}).status_code == 400
 
 
+def test_lights(page, town):
+    lights = page.get("/api/lights").json()
+    assert [light["state"] for light in lights] == ["works", "police", "off"]
+    assert (lights[0]["name"], lights[0]["lat"]) == ("Light 6", town.lights[0].lat)
+
+
 def test_answer_and_films(page):
     answer = page.post("/api/answer", json=ASK).json()
     assert answer["car"]["count"] == 500

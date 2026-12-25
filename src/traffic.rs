@@ -1,6 +1,7 @@
 //! The day itself: every vehicle moves one second at a time.
 
 use crate::city::{City, NO_ROAD};
+use crate::junctions::{Gates, Junctions};
 use crate::riders::{Boarding, Riders};
 use crate::routing::{Route, Search, Trips};
 use pyo3::prelude::*;
@@ -37,6 +38,7 @@ pub struct Orders<'a> {
     pub riders: Option<&'a Riders>,
     /// Seconds between two pictures of the traffic. 0 = do not film.
     pub film_every: usize,
+    pub junctions: Option<&'a Junctions>,
 }
 
 /// Where every vehicle was, picture by picture. Picture `i` has `sizes[i]` vehicles.
@@ -133,14 +135,16 @@ impl City {
 
     /// The front cars of a ring of full roads all roll forward together,
     /// so every road in it loses one car and gains one.
+    #[allow(clippy::too_many_arguments)]
     fn free_rings(&self, rings: &mut Rings, active: &mut [Car], routes: &Routes, count: &[f64],
-                  leave_at: &mut [usize], visits: &mut Vec<(u32, u32)>, now: usize) {
+                  gates: &mut Gates, leave_at: &mut [usize], visits: &mut Vec<(u32, u32)>, now: usize) {
         let Rings { front, walk } = rings;
         let mut blocked = Vec::new();
         let next_road = |car: Car| routes[car.id].as_ref().unwrap().roads.get(car.step + 1).copied();
         for (i, &car) in active.iter().enumerate() {
             let e = routes[car.id].as_ref().unwrap().roads[car.step];
             if car.pos < self.length[e] || front[e] != NO_ROAD || now < leave_at[car.id] { continue; }
+            if !gates.open_in_ring(e, now) { continue; }
             if next_road(car).is_some_and(|n| !self.has_space(n, count)) {
                 front[e] = i;
                 blocked.push(e);
@@ -163,6 +167,7 @@ impl City {
             }
         }
         for i in moving {
+            gates.left(routes[active[i].id].as_ref().unwrap().roads[active[i].step], now);
             visits.push((active[i].id as u32, next_road(active[i]).unwrap() as u32));
             active[i].step += 1;
             active[i].pos = 0.0;
@@ -201,6 +206,7 @@ impl City {
         let mut leave_at = vec![0usize; vehicles]; // when a matatu leaves its stage; 0 = not at one
         let mut rings = Rings { front: vec![NO_ROAD; roads], walk: vec![NO_ROAD; roads] };
         let mut boarding = Boarding::new(orders.riders, vehicles);
+        let mut gates = Gates::new(orders.junctions, &self.lanes);
         let mut film = Film::default();
         let mut visits = Vec::new();
         let mut home: Vec<usize> = Vec::new(); // cars waiting to pull out
@@ -242,13 +248,14 @@ impl City {
                         }
                     }
                     let next = r.get(step + 1);
-                    if next.is_some_and(|&n| !self.has_space(n, &count)) {
-                        pos = self.length[r[step]]; // next road is full: wait at the end of this one
+                    if next.is_some_and(|&n| !gates.open(r[step], now) || !self.has_space(n, &count)) {
+                        pos = self.length[r[step]]; // red light, or next road full: wait at the end of this one
                         stuck = true;
                         break;
                     }
                     pos -= self.length[r[step]];
                     count[r[step]] -= 1.0;
+                    gates.left(r[step], now);
                     step += 1;
                     leave_at[c] = 0;
                     if let Some(&n) = next {
@@ -262,6 +269,7 @@ impl City {
                 } else if stuck {
                     blocked.push(Car { id: c, step, pos });
                 } else {
+                    gates.driving(r[step], self.length[r[step]] - pos, self.speed[r[step]], now);
                     if i < waiting { set_off += 1; }
                     moving.push(Car { id: c, step, pos });
                 }
@@ -271,7 +279,7 @@ impl City {
             active.clear();
             active.append(&mut blocked);
             active.append(&mut moving);
-            self.free_rings(&mut rings, &mut active, &routes, &count, &mut leave_at, &mut visits, now);
+            self.free_rings(&mut rings, &mut active, &routes, &count, &mut gates, &mut leave_at, &mut visits, now);
             if orders.film_every > 0 && now % orders.film_every == 0 {
                 self.take_picture(&mut film, &active, &routes, &count);
             }

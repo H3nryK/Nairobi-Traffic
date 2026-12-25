@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
-import { type Answer, type DayName, type Film, getAnswer, getJunctionAt, getRoadAt, getRoadLines, getRoadNames, type Line } from "./api";
+import { type Answer, type DayName, type Film, getAnswer, getJunctionAt, getLights, getRoadAt, getRoadLines, getRoadNames, type Light, type Line } from "./api";
 import { Asked, type Past } from "./Asked";
 import { Drawer } from "./Drawer";
 import { Form } from "./Form";
@@ -8,7 +8,7 @@ import { FIRST_IDEA, type Idea, kilometres, newRoad, placeEnd, sameQuestion, sam
 import { Player } from "./Player";
 import { Results } from "./Results";
 import { LOW, SHEET, useMedia } from "./theme";
-import { TrafficMap, type View } from "./TrafficMap";
+import { LightIcon, TrafficMap, type View } from "./TrafficMap";
 
 const NAIROBI: View = { longitude: 36.855, latitude: -1.265, zoom: 11 };
 const NOTHING: Line[] = [];
@@ -17,6 +17,7 @@ type Shown = Past & { films: Record<DayName, Film> };
 export function App() {
   const [idea, setIdea] = useState(FIRST_IDEA); // what is in the form
   const [roadNames, setRoadNames] = useState<string[]>([]);
+  const [lights, setLights] = useState<Light[]>([]);
   const [roadLines, setRoadLines] = useState<Line[]>([]); // the shape of idea.road
   const [shown, setShown] = useState<Shown | null>(null); // the answer on the maps
   const [past, setPast] = useState<Past[]>([]); // every answer so far
@@ -37,6 +38,7 @@ export function App() {
 
   useEffect(() => {
     getRoadNames().then(setRoadNames, report);
+    getLights().then(setLights, report);
   }, []);
 
   useEffect(() => {
@@ -122,7 +124,7 @@ export function App() {
   const pictures = shown ? Math.max(shown.films.normal.counts.length, shown.films.changed.counts.length) : 0;
   const what = shown?.idea.what ?? idea.what; // what the lines on the maps mean
   const shared = {
-    view, picture, onView: setView, onPick: pick,
+    view, picture, lights, onView: setView, onPick: pick,
     start: building ? idea.start : null,
     end: building ? idea.end : null,
     onDrag: (end: "start" | "end", lon: number, lat: number, within: number) =>
@@ -163,6 +165,8 @@ export function App() {
             <span><i className="slow" />Slow<small>under 60% of full speed</small></span>
             <span><i className="jammed" />Jammed<small>under 30%</small></span>
             <span><i className="matatu" />Matatu</span>
+            <span><LightIcon state="works" />Traffic light</span>
+            <span><LightIcon state="police" />Broken light<small>police direct the cars</small></span>
             {what === "widen" ? (
               <span><i className="wide" />Wider road</span>
             ) : (

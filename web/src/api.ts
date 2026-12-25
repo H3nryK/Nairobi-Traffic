@@ -11,6 +11,9 @@ export type Question = Trips & { what: What; road: string; lanes: number; start:
 /** A junction where a new road can start or end. `place` says where it is: "Juja Road" or "near Juja Road". */
 export type Spot = { lon: number; lat: number; place: string };
 
+/** A traffic light. "police": it is broken and officers do its work; "off": broken, and everyone just drives. */
+export type Light = { name: string; lon: number; lat: number; state: "works" | "police" | "off" };
+
 /** One group of travellers on one day. `minutes` is null if nobody arrived. */
 export type Day = { minutes: number | null; on_time: number; never: number };
 export type Comparison = { count: number; normal: Day; changed: Day };
@@ -53,6 +56,8 @@ async function ask(path: string, options?: RequestInit): Promise<Response> {
 }
 
 export const getRoadNames = async (): Promise<string[]> => (await ask("roads")).json();
+
+export const getLights = async (): Promise<Light[]> => (await ask("lights")).json();
 
 const near = (lon: number, lat: number, within: number) => new URLSearchParams({ lon: `${lon}`, lat: `${lat}`, within: `${within}` });
 

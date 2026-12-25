@@ -3,9 +3,9 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 import { setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { type Ref, useMemo, useState } from "react";
+import { memo, type Ref, useMemo, useState } from "react";
 import { Layer, Map, type MapRef, Marker, Source, useControl, type ViewState } from "react-map-gl/maplibre";
-import type { Film, Line, Spot } from "./api";
+import type { Film, Light, Line, Spot } from "./api";
 import { useMedia, useTheme } from "./theme";
 
 setWorkerUrl(workerUrl);
@@ -28,12 +28,13 @@ type Props = {
   /** The road that the film is about. Dashed on the day it is not there: closed, or not built yet. */
   road: Line[];
   look: "dashed" | "solid" | "wide";
+  lights: Light[];
   film: Film | null;
   picture: number;
   ref?: Ref<MapRef>;
 };
 
-export function TrafficMap({ title, view, onView, onPick, start, end, onDrag, chosen, road, look, film, picture, ref }: Props) {
+export function TrafficMap({ title, view, onView, onPick, start, end, onDrag, chosen, road, look, lights, film, picture, ref }: Props) {
   const theme = useTheme();
   const touch = useMedia("(pointer: coarse)");
   const counts = film?.counts[picture];
@@ -68,11 +69,41 @@ export function TrafficMap({ title, view, onView, onPick, start, end, onDrag, ch
             paint={{ "line-color": theme.ink, "line-width": look === "wide" ? 5 : 2.5, ...(look === "dashed" && { "line-dasharray": [2, 1.4] }) }}
           />
           <Dots film={film} picture={picture} zoom={view.zoom} />
+          <Lights lights={lights} size={view.zoom < 12 ? "small" : view.zoom < 14 ? "medium" : "large"} />
           {start && <Pin letter="A" spot={start} onDrop={(lon, lat) => onDrag("start", lon, lat, reach)} />}
           {end && <Pin letter="B" spot={end} onDrop={(lon, lat) => onDrag("end", lon, lat, reach)} />}
         </Map>
       </div>
     </figure>
+  );
+}
+
+const STATES = { works: "it works", police: "it is broken, police direct the cars", off: "it is broken" };
+
+/** The traffic lights, bigger and with their names once you are close. They only change with the size,
+    not with every picture of the film. */
+const Lights = memo(function Lights({ lights, size }: { lights: Light[]; size: "small" | "medium" | "large" }) {
+  return lights.map(({ name, lon, lat, state }) => (
+    <Marker key={name} longitude={lon} latitude={lat} className="light">
+      <span data-size={size} title={`Traffic light, ${name}: ${STATES[state]}`}>
+        <LightIcon state={state} />
+        {size === "large" && <small>{name}</small>}
+      </span>
+    </Marker>
+  ));
+});
+
+/** A little traffic light. A broken one is dark and crossed out, so you do not need the colours to tell. */
+export function LightIcon({ state }: { state: Light["state"] }) {
+  const works = state === "works";
+  return (
+    <svg className="light-icon" data-works={works} viewBox="0 0 12 24" aria-hidden="true">
+      <rect x="1" y="1" width="10" height="22" rx="4" />
+      <circle cx="6" cy="6" r="2.3" />
+      <circle cx="6" cy="12" r="2.3" />
+      <circle cx="6" cy="18" r="2.3" />
+      {!works && <path d="M1 21 11 3" />}
+    </svg>
   );
 }
 

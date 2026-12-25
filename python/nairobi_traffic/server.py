@@ -53,6 +53,11 @@ def make_app(roads):
         """The lines of one road, to draw on the map."""
         return {"road": name, "lines": roads.lines(check(roads.called, name))}
 
+    @app.get("/api/lights")
+    def lights():
+        """The traffic lights to draw on the map, and whether they work."""
+        return [{"name": light.name, "lon": light.lon, "lat": light.lat, "state": light.state} for light in roads.lights]
+
     @app.get("/api/junction-at")
     def junction_at(lon: float, lat: float, within: float = 500):
         """Where a new road would join the others, if someone points here. None if nowhere near."""
@@ -102,7 +107,7 @@ def start(port):
         raise SystemExit("The page is not built yet. Run: cd web && npm install && npm run build")
     print("Loading the map...")
     roads = RoadMap()
-    roads.city
+    roads.city, roads.junctions   # built now, so the first question does not have to wait for them
     address = f"http://127.0.0.1:{port}"
     print(f"Open {address} (Ctrl+C to stop)")
     threading.Timer(1, webbrowser.open, [address]).start()

@@ -23,6 +23,7 @@ pub struct City {
     pub v: Vec<usize>,
     pub length: Vec<f64>,
     pub speed: Vec<f64>,
+    pub lanes: Vec<f64>,
     /// How many cars fit on each road.
     pub room: Vec<f64>,
     /// Milliseconds to drive each road when it is empty.
@@ -43,8 +44,8 @@ impl City {
         if nodes == 0 || u.iter().chain(&v).any(|&n| n >= nodes) {
             return Err("a road points to a junction that does not exist");
         }
-        if speed.iter().any(|&s| s.is_nan() || s <= 0.0) {
-            return Err("every road needs a speed above zero");
+        if speed.iter().chain(&lanes).any(|&s| s.is_nan() || s <= 0.0) {
+            return Err("every road needs a speed and lanes above zero");
         }
         let mut out = vec![Vec::new(); nodes];
         let mut into = vec![Vec::new(); nodes];
@@ -73,7 +74,7 @@ impl City {
                 nearest[n] = if k == 0 { from[n] } else { nearest[n].min(from[n]) };
             }
         }
-        Ok(City { u, v, length, speed, room, cost, out, signposts })
+        Ok(City { u, v, length, speed, lanes, room, cost, out, signposts })
     }
 
     /// A drive time from `n` to `t` that is never too high. It only uses known
