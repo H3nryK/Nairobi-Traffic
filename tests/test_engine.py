@@ -1,0 +1,110 @@
+"""The Rust engine on tiny cities where the right answer can be worked out by hand."""
+import numpy as np
+import pytest
+
+from nairobi_traffic import City, Riders
+
+
+def roads(*rows):
+    """City from rows of (from, to, metres, metres per second), one lane each."""
+    u, v, length, speed = zip(*rows)
+    return City(max(u + v) + 1, list(u), list(v), [float(x) for x in length], [float(x) for x in speed], [1.0] * len(u))
+
+
+def film(day):
+    kinds = (np.uint32, np.uint32, np.float32, np.float32, np.uint32)
+    return [np.frombuffer(b, k) for b, k in zip(day.film_bytes(), kinds)]
+
+
+# 0 -> 1 -> 2 -> 3, ten seconds each, and a slow way round 1 -> 2 through 4
+LINE = roads((0, 1, 100, 10), (1, 2, 100, 10), (2, 3, 100, 10), (1, 4, 200, 10), (4, 2, 200, 10), (3, 0, 500, 10))
+
+
+def test_lonely_car_drives_at_full_speed():
+    assert LINE.drive(LINE.plan([0], [3]), [0], 999).trip_times == [30]
+
+
+def test_closed_road_means_a_detour_only_for_those_who_used_it():
+    plan = LINE.plan([0, 2], [3, 3])
+    detour = LINE.replan(plan, [False, True, False, False, False, False])
+    assert detour.searched == 1
+    assert LINE.drive(detour, [0, 0], 999).trip_times[0] == 60
+
+
+def test_no_way_through_means_never_arrived():
+    detour = LINE.replan(LINE.plan([0], [3]), [False, False, True, False, False, False])
+    assert LINE.drive(detour, [0], 999).trip_times == [-1]
+
+
+def test_full_road_makes_cars_queue_but_all_arrive():
+    # The last road fits one car and takes 70 seconds, so everyone queues on the roads before it
+    city = roads((0, 1, 100, 10), (1, 2, 100, 10), (2, 3, 7, 0.1), (3, 0, 1000, 10))
+    cars = 30
+    day = city.drive(city.plan([0] * cars, [3] * cars), list(range(cars)), 7200, film_every=1)
+    sizes, road, *_ = film(day)
+    picture = np.repeat(np.arange(len(sizes)), sizes)
+    most = [np.bincount(picture[road == r]).max() for r in range(3)]
+    assert most == [14, 14, 1]   # 100 m / 7 m per car
+    assert min(day.trip_times) > 0
+
+
+def test_queues_are_first_come_first_served():
+    city = roads((0, 1, 500, 10), (1, 2, 7, 0.1), (2, 0, 500, 10))
+    cars = 40
+    times = city.drive(city.plan([0] * cars, [2] * cars), list(range(cars)), 9999).trip_times
+    out = [leave + trip for leave, trip in enumerate(times)]
+    assert out == sorted(out)
+
+
+def test_ring_of_full_roads_does_not_get_stuck():
+    city = roads((0, 1, 7, 1), (1, 2, 7, 1), (2, 0, 7, 1))
+    assert city.drive(city.plan([0, 1, 2], [2, 0, 1]), [0, 0, 0], 3600).trip_times == [14, 14, 14]
+
+
+def test_matatu_stands_at_every_stage():
+    plan = LINE.plan([0], [3], [[1, 2]])
+    assert LINE.stages_served(plan) == [[0, 1, 2]]
+    assert LINE.drive(plan, [0], 999).trip_times == [30 + 2 * 20]
+    assert LINE.drive(plan, [0], 999, stage_time=0).trip_times == [30]
+
+
+def test_matatu_skips_a_stage_that_is_cut_off():
+    city = roads((0, 1, 100, 10), (1, 2, 100, 10), (1, 3, 100, 10), (0, 3, 100, 10), (2, 3, 100, 10))
+    detour = city.replan(city.plan([0], [3], [[2]]), [False, True, False, False, False])
+    assert detour.empty_road_times() == pytest.approx([10], abs=0.01)
+
+
+def test_full_matatu_passes_people_who_then_take_the_next_one():
+    plan = LINE.plan([0, 0], [2, 2], [[1], [1]])
+    # Two seats. Three people wait at stage 0 and one at stage 1, all from the start.
+    riders = Riders([0, 0, 0, 1], [0, 0, 0, 0], list(range(5)), 2)
+    day = LINE.drive(plan, [0, 50], 999, riders=riders)
+    assert day.trip_times == [40, 40]   # 10 driving, 20 at the stage, 10 driving
+    assert day.arrived == [40, 40, 90, 90]
+    assert day.boarded[:3] == [0, 0, 50]
+
+
+def test_nobody_boards_before_reaching_the_stage():
+    day = LINE.drive(LINE.plan([0], [2], [[1]]), [0], 999, riders=Riders([0, 1], [5, 25], list(range(5)), 9))
+    assert day.boarded == [-1, 25]   # the first one missed it; the second came while it stood there
+    assert day.arrived == [-1, 40]
+
+
+def test_matatu_takes_a_shortcut_around_a_jam_but_keeps_its_stages():
+    # After stage 1: straight on through 2 (120 s when empty) or round by 5 (125 s), then stage 3 and the end, 4
+    city = roads((0, 1, 100, 10), (1, 2, 500, 10), (2, 3, 7, 0.1), (3, 4, 100, 10), (1, 5, 1000, 10), (5, 3, 250, 10))
+    cars = 50   # they jam the straight road
+    plan = city.plan([1] * cars + [0], [3] * cars + [4], [[]] * cars + [[1, 3]])
+    riders = Riders([1, 3], [0, 0], list(range(6)), 9)
+    trips = {smart: city.drive(plan, [0] * (cars + 1), 9999, [False] * cars + [smart], riders=riders)
+             for smart in (True, False)}
+    assert trips[True].trip_times[-1] == 10 + 20 + 125 + 20 + 10
+    assert trips[False].trip_times[-1] > 800   # last in the queue
+    assert min(trips[True].arrived) > 0   # both passengers were picked up
+
+
+def test_wrong_input_is_refused():
+    with pytest.raises(ValueError):
+        LINE.plan([0], [99])
+    with pytest.raises(ValueError):
+        LINE.drive(LINE.plan([0], [3]), [0, 0], 999)

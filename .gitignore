@@ -1,2 +1,24 @@
+# Python
 .venv/
 venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+
+# Rust / maturin
+/target/
+*.so
+*.pyd
+
+# Downloads and generated files: nairobi get-map, nairobi get-matatus
+/data/
+
+# The web page
+node_modules/
+
+# Local settings
+.env
+.vscode/
+.idea/
+.DS_Store

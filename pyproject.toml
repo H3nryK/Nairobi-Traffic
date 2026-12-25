@@ -1,0 +1,24 @@
+[build-system]
+requires = ["maturin>=1.17,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "nairobi_traffic"
+requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: Implementation :: PyPy",
+]
+dynamic = ["version"]
+dependencies = ["numpy", "osmnx", "fastapi", "uvicorn"]
+
+[project.optional-dependencies]
+dev = ["maturin", "pytest", "httpx"]
+
+[project.scripts]
+nairobi = "nairobi_traffic.__main__:main"
+
+[tool.maturin]
+python-source = "python"                 # the Python half of the package
+module-name = "nairobi_traffic._engine"  # the Rust half, built from src/
